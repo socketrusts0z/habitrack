@@ -214,7 +214,7 @@
 @media (max-width: 760px) {
     .app-container { padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.75rem 0.75rem; }
     /* The iOS Home Screen status-bar blur can extend past the top safe area. */
-    .ios-standalone .app-container { padding-top: calc(2.25rem + env(safe-area-inset-top, 0px)); }
+    .ios-standalone .app-container { padding-top: calc(1.75rem + env(safe-area-inset-top, 0px)); }
     .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
     .header-actions-row { align-items: flex-start; flex-direction: column; gap: 10px; }
     .insights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
