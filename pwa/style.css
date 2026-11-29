@@ -1,5 +1,6 @@
 :root {
     color-scheme: light;
+    background-color: var(--bg);
     --bg: #f3f6f4;
     --surface: #e7f2eb;
     --subtle-bg: #f6f8f7;
@@ -92,7 +93,7 @@
     background-color: var(--bg); color: var(--text-main); margin: 0; padding: 0; line-height: 1.5;
     transition: background-color 0.3s, color 0.3s;
     }
-    .app-container { max-width: 1200px; margin: 0 auto; padding: 1rem 2rem; }
+    .app-container { max-width: 1200px; margin: 0 auto; padding: calc(1rem + env(safe-area-inset-top, 0px)) 2rem 1rem; }
 .header-actions-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
 .header-actions { display: flex; gap: 8px; align-items: center; }
 .summary-title-wrap { position: relative; display: inline-flex; align-items: center; }
@@ -211,7 +212,7 @@
 
 .habit-nav, .header-actions { flex-wrap: wrap; }
 @media (max-width: 760px) {
-    .app-container { padding: 0.75rem; }
+    .app-container { padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.75rem 0.75rem; }
     .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
     .header-actions-row { align-items: flex-start; flex-direction: column; gap: 10px; }
     .insights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
