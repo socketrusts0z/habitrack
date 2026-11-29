@@ -19,8 +19,8 @@ const withStore = async (mode, fn) => {
         const tx = db.transaction(DB_STORE, mode);
         const store = tx.objectStore(DB_STORE);
         const res = fn(store);
-        tx.oncomplete = () => resolve(res);
-        tx.onerror = () => reject(tx.error);
+        tx.oncomplete = () => { db.close(); resolve(res); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
     });
 };
 const getData = async (key) => {
@@ -58,15 +58,14 @@ const getHabitLists = async () => {
 };
 const getHabitIcons = async () => {
     const icons = await getData('habit_icons');
-    return icons && !Array.isArray(icons) ? icons : {};
+    return Object.assign(Object.create(null), Array.isArray(icons) ? null : icons);
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
-    if (await getData('theme_preference') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    applyTheme(await getData('theme_preference'));
     if (el('date')) el('date').value = getLocalDateString();
     
-    const now = new Date();
-    const currentWeekStr = `${now.getFullYear()}-W${getWeekNumber(now).toString().padStart(2, '0')}`;
+    const currentWeekStr = getWeekValue();
     el('snippet-week-picker').value = currentWeekStr;
     el('screen-week-picker').value = currentWeekStr;
 
@@ -81,6 +80,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if ((await getData('food_list')).length === 0) await setData('food_list', DEFAULT_FOODS);
     await refreshDashboard();
     setupEventListeners();
+    observeChartWidth('screen-time-svg', renderScreenTimeChart);
 });
 
 async function refreshDashboard() {
@@ -93,12 +93,20 @@ async function refreshDashboard() {
     await loadSnippet();
 }
 
+function applyTheme(preference) {
+    const select = el('theme-select');
+    const theme = Array.from(select.options).some(option => option.value === preference) ? preference : 'light';
+    document.documentElement.dataset.theme = theme;
+    select.value = theme;
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name="theme-color"]').content = background;
+}
+
 function setupEventListeners() {
-    el('theme-toggle').onclick = async () => {
-        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        next === 'dark' ? document.documentElement.setAttribute('data-theme', 'dark') : document.documentElement.removeAttribute('data-theme');
-        await setData('theme_preference', next);
-        renderScreenTimeChart();
+    el('theme-select').onchange = async (event) => {
+        const theme = event.target.value;
+        applyTheme(theme);
+        await setData('theme_preference', theme);
     };
 
     document.addEventListener('click', (e) => {
@@ -201,18 +209,35 @@ function setupEventListeners() {
         }
     };
 
-    const createHabit = async (name) => {
-        if (!name) return;
-        const habits = await getData('habits_list');
-        if (!habits.includes(name)) {
-            habits.push(name);
-            await setData('habits_list', habits);
-            renderHabitTrackers(); showToast('Created');
+    let creatingHabit = false;
+    const createHabit = async (input) => {
+        const name = input.value.trim();
+        if (!name || creatingHabit) return;
+        creatingHabit = true;
+        try {
+            const habits = await getData('habits_list');
+            if (habits.includes(name)) {
+                showToast('That habit already exists');
+                return;
+            }
+            await setData('habits_list', [...habits, name]);
+            if (input.value.trim() === name) input.value = '';
+            await Promise.all([renderHabitTrackers(), updateWeeklyInsights()]);
+            showToast('Created');
+        } finally {
+            creatingHabit = false;
         }
     };
 
-    el('create-habit').onclick = () => { createHabit(el('new-habit-name').value.trim()); el('new-habit-name').value = ''; };
-    el('splash-create-btn').onclick = () => createHabit(el('splash-habit-name').value.trim());
+    for (const [inputId, buttonId] of [['new-habit-name', 'create-habit'], ['splash-habit-name', 'splash-create-btn']]) {
+        const input = el(inputId);
+        el(buttonId).onclick = () => createHabit(input);
+        input.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            createHabit(input);
+        });
+    }
 
     el('set-default-option').onclick = async () => {
         if (habitToDelete) {
@@ -247,13 +272,20 @@ function setupEventListeners() {
     };
 
     el('delete-option').onclick = async () => {
-        if (habitToDelete && confirm(`Delete "${habitToDelete}"?`)) {
-            const hList = (await getData('habits_list')).filter(h => h !== habitToDelete);
-            const hData = (await getData('habit_history')).filter(h => h.habit_name !== habitToDelete);
-            const hidden = (await getData('hidden_habits')).filter(h => h !== habitToDelete);
-            await setData('habits_list', hList); await setData('habit_history', hData); await setData('hidden_habits', hidden);
-            renderHabitTrackers(); updateWeeklyInsights();
-        }
+        const name = habitToDelete;
+        if (!name || !confirm(`Delete "${name}"?`)) return;
+        const [{ habits, hidden }, history, icons, defaultHabit] = await Promise.all([
+            getHabitLists(), getData('habit_history'), getHabitIcons(), getData('default_habit')
+        ]);
+        delete icons[name];
+        await setData('habits_list', habits.filter(habit => habit !== name));
+        await Promise.all([
+            setData('habit_history', history.filter(entry => entry.habit_name !== name)),
+            setData('hidden_habits', hidden.filter(habit => habit !== name)),
+            setData('habit_icons', icons)
+        ]);
+        if (defaultHabit === name) await setData('default_habit', '');
+        await Promise.all([renderHabitTrackers(), updateWeeklyInsights()]);
     };
 
     el('import-btn').onclick = async () => {
@@ -272,7 +304,8 @@ function setupEventListeners() {
 
 async function buildMonthlyCardData() {
     const days = 30;
-    const last30 = Array.from({length: days}, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5)));
+    const today = new Date();
+    const last30 = Array.from({length: days}, (_, i) => getLocalDateString(addDays(today, -i)));
     const startDate = last30[last30.length - 1];
     const endDate = last30[0];
     const [pD, hD, sD, lists] = await Promise.all([
@@ -294,7 +327,7 @@ async function buildMonthlyCardData() {
         const done = hD.filter(d => d.habit_name === h && last30.includes(d.date) && d.performed).length;
         totalCompletions += done;
         if (done > 0) activeHabits++;
-        const streak = await getStreakData(h, 'pb');
+        const { pb: streak } = getHabitStreaks(hD, h);
         if (streak > bestStreak) bestStreak = streak;
     }
     const totalPossible = visibleHabits.length * days;
@@ -441,6 +474,16 @@ function toggleSnippet(toPreview) {
     }
 }
 
+function observeChartWidth(id, renderChart) {
+    const container = el(id).parentElement;
+    let previousWidth = container.clientWidth;
+    new ResizeObserver(() => {
+        const width = container.clientWidth;
+        if (width > 0 && width !== previousWidth) renderChart();
+        previousWidth = width;
+    }).observe(container);
+}
+
 async function renderScreenTimeChart() {
     const svg = el('screen-time-svg'), 
           range = parseInt(el('screen-time-range').value), 
@@ -454,15 +497,7 @@ async function renderScreenTimeChart() {
     const cW = w - pL - pR, cH = h - pT - pB;
     const pts = [];
 
-    // Anchor calculation based on week picker
-    let endDate = new Date();
-    if (weekVal) {
-        const [year, week] = weekVal.split('-W');
-        // Get the Sunday of that week
-        endDate = new Date(year, 0, 1 + (week - 1) * 7);
-        const dayOfWeek = endDate.getDay();
-        endDate.setDate(endDate.getDate() + (7 - dayOfWeek));
-    }
+    const endDate = getWeekEnd(weekVal);
 
     for (let i = range - 1; i >= 0; i--) {
         const d = new Date(endDate);
@@ -525,18 +560,20 @@ async function updateWeeklyInsights() {
         getHabitLists(),
         getHabitIcons()
     ]);
+    const existingCards = new Map(Array.from(cont.children, (card) => [card.dataset.statKey, card]));
     const hiddenSet = new Set(lists.hidden);
     const hL = lists.habits.filter(h => !hiddenSet.has(h));
     const avgP = pD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.protein_grams, 0) / days;
     const avgS = sD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.total_minutes, 0) / (days * 60);
-    updateStatCard(cont, "Avg Protein", `${Math.round(avgP)}g`);
-    updateStatCard(cont, "Avg Screen", `${avgS.toFixed(1)}h`);
+    updateStatCard(cont, existingCards, "Avg Protein", `${Math.round(avgP)}g`);
+    updateStatCard(cont, existingCards, "Avg Screen", `${avgS.toFixed(1)}h`);
     for (const h of hL) {
         const done = hD.filter(d => d.habit_name === h && dates.includes(d.date) && d.performed).length;
-        const streak = await getStreakData(h, 'streak'), pb = await getStreakData(h, 'pb');
+        const { streak, pb } = getHabitStreaks(hD, h);
         const emoji = icons[h] ? `${icons[h]} ` : '';
-        updateStatCard(cont, h, `${Math.round((done / days) * 100)}%`, streak, pb, `${emoji}${h}`);
+        updateStatCard(cont, existingCards, h, `${Math.round((done / days) * 100)}%`, streak, pb, `${emoji}${h}`, true);
     }
+    existingCards.forEach(card => card.remove());
 }
 
 function getPerformanceRange(range) {
@@ -552,33 +589,40 @@ function getPerformanceRange(range) {
         return { label: 'Calendar', days: dates.length || 1, dates };
     }
     if (range === 'last30') {
-        const dates = Array.from({length: 30}, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5)));
+        const dates = Array.from({length: 30}, (_, i) => getLocalDateString(addDays(today, -i)));
         return { label: 'Last 30 Days', days: 30, dates };
     }
-    const dates = Array.from({length: 7}, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5)));
+    const dates = Array.from({length: 7}, (_, i) => getLocalDateString(addDays(today, -i)));
     return { label: 'Weekly', days: 7, dates };
 }
 
-async function getStreakData(name, type) {
-    const data = (await getData('habit_history')).filter(d => d.habit_name === name && d.performed).map(e => e.date).sort();
-    if (!data.length) return 0;
-    let max = 0, curr = 0, last = null;
-    for (const d of data) {
-        const c = new Date(d);
-        curr = (last && Math.ceil(Math.abs(c - last) / 864e5) === 1) ? curr + 1 : 1;
-        max = Math.max(max, curr); last = c;
+function getHabitStreaks(history, name, today = new Date()) {
+    const dates = [...new Set(history.filter(entry => entry.habit_name === name && entry.performed)
+        .map(entry => entry.date))].sort();
+    const todayKey = getLocalDateString(today);
+    const yesterdayKey = getLocalDateString(addDays(today, -1));
+    let pb = 0, consecutive = 0, streak = 0, previousDate;
+    for (const date of dates) {
+        consecutive = Date.parse(date) - Date.parse(previousDate) === 864e5 ? consecutive + 1 : 1;
+        pb = Math.max(pb, consecutive);
+        if (date === todayKey || date === yesterdayKey) streak = consecutive;
+        previousDate = date;
     }
-    if (type === 'pb') return max;
-    const today = getLocalDateString(), yest = getLocalDateString(new Date(Date.now() - 864e5));
-    return (data.includes(today) || data.includes(yest)) ? curr : 0;
+    return { streak, pb };
 }
 
-function updateStatCard(cont, title, val, streak = 0, pb = 0, displayTitle = null) {
-    const id = `stat-${title.replace(/\s+/g, '-').toLowerCase()}`;
-    let c = el(id);
-    if (!c) { c = document.createElement('div'); c.className = 'stat-card'; c.id = id; cont.appendChild(c); }
+function updateStatCard(cont, existingCards, title, val, streak = 0, pb = 0, displayTitle = null, isHabit = false) {
+    const key = `${isHabit ? 'habit' : 'metric'}:${title}`;
+    let c = existingCards.get(key);
+    existingCards.delete(key);
+    if (!c) {
+        c = document.createElement('div');
+        c.className = 'stat-card';
+        c.dataset.statKey = key;
+        cont.appendChild(c);
+    }
     const label = displayTitle || title;
-    c.innerHTML = `<span class="stat-label">${label}</span><div class="stat-main"><span class="stat-value">${val}</span>${streak ? `<span class="stat-streak">🔥${streak}</span>` : ''}</div>${pb ? `<div class="stat-pb">Best: ${pb}</div>` : ''}`;
+    c.innerHTML = `<span class="stat-label">${escapeHtml(label)}</span><div class="stat-main"><span class="stat-value">${val}</span>${streak ? `<span class="stat-streak">🔥${streak}</span>` : ''}</div>${pb ? `<div class="stat-pb">Best: ${pb}</div>` : ''}`;
 }
 
 async function renderGraph() {
@@ -600,12 +644,15 @@ async function renderHabitTrackers() {
     const visibleHabits = habits.filter(h => !hiddenSet.has(h));
     const nav = el('habit-navigation'), cont = el('habit-grid-container'), hiddenWrap = el('hidden-habits');
     el('splash-screen').classList.toggle('hidden', habits.length > 0);
-    if (!habits.length) return;
-    nav.innerHTML = '';
+    const visibleGridIds = new Set(visibleHabits.map(name => `habit-${name}`));
+    Array.from(cont.children).forEach(grid => {
+        if (!visibleGridIds.has(grid.id)) grid.remove();
+    });
+    nav.replaceChildren();
     visibleHabits.forEach(h => {
-        const btn = document.createElement('div'); btn.className = 'habit-nav-item'; btn.dataset.habit = h;
-        const emoji = icons[h] ? `<span class="habit-emoji">${icons[h]}</span>` : '';
-        btn.innerHTML = `${emoji}<span class="habit-name">${h}</span>`;
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'habit-nav-item'; btn.dataset.habit = h;
+        const emoji = icons[h] ? `<span class="habit-emoji">${escapeHtml(icons[h])}</span>` : '';
+        btn.innerHTML = `${emoji}<span class="habit-name">${escapeHtml(h)}</span>`;
         btn.onclick = () => showHabitGrid(h);
         btn.oncontextmenu = (e) => {
             e.preventDefault(); habitToDelete = h;
@@ -626,7 +673,7 @@ async function renderHabitTrackers() {
             const label = document.createElement('span'); label.textContent = 'Hidden:';
             hiddenWrap.appendChild(label);
             hidden.forEach(h => {
-                const pill = document.createElement('span'); pill.className = 'hidden-habit-pill'; pill.textContent = h;
+                const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'hidden-habit-pill'; pill.textContent = h;
                 if (icons[h]) pill.textContent = `${icons[h]} ${h}`;
                 pill.title = `Show ${h}`;
                 pill.onclick = async () => {
@@ -676,7 +723,7 @@ async function renderFoods() {
     gal.innerHTML = '';
     foods.forEach(f => {
         const b = document.createElement('div'); b.className = 'food-box'; b.setAttribute('data-name', f.name);
-        b.innerHTML = `<span class="delete-food-btn">&times;</span><div>${f.name}</div><div style="color:var(--primary)">${f.protein_per_serving}g</div>`;
+        b.innerHTML = `<span class="delete-food-btn">&times;</span><div>${escapeHtml(f.name)}</div><div style="color:var(--primary)">${escapeHtml(f.protein_per_serving)}g</div>`;
         b.onclick = async (e) => {
             if (e.target.className === 'delete-food-btn') {
                 if (confirm("Delete?")) { const fl = (await getData('food_list')).filter(x => x.id !== f.id); await setData('food_list', fl); renderFoods(); }
@@ -692,7 +739,7 @@ function renderSelectedFoods() {
     Object.keys(selectedFoods).forEach(id => {
         const f = selectedFoods[id]; total += f.servings * f.protein_per_serving;
         const li = document.createElement('li');
-        li.innerHTML = `<span>${f.name} (x${f.servings})</span><span style="color:red;cursor:pointer;font-weight:bold;font-size:18px">×</span>`;
+        li.innerHTML = `<span>${escapeHtml(f.name)} (x${escapeHtml(f.servings)})</span><span style="color:red;cursor:pointer;font-weight:bold;font-size:18px">×</span>`;
         li.querySelector('span:last-child').onclick = () => { f.servings > 1 ? f.servings-- : delete selectedFoods[id]; renderSelectedFoods(); };
         list.appendChild(li);
     });
@@ -721,30 +768,55 @@ async function loadDailySelections(date) {
 function showHabitGrid(name) {
     activeHabitName = name;
     document.querySelectorAll('.habit-grid-instance').forEach(g => g.classList.toggle('hidden', g.id !== `habit-${name}`));
-    document.querySelectorAll('.habit-nav-item').forEach(i => i.classList.toggle('active', i.dataset.habit === name));
+    document.querySelectorAll('.habit-nav-item').forEach(item => {
+        const active = item.dataset.habit === name;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-pressed', active);
+    });
 }
 
 function showToast(m) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = m;
-    el('toast-container').appendChild(t); setTimeout(() => t.remove(), 2500);
+    el('toast-container').replaceChildren(t);
+    setTimeout(() => t.remove(), 2500);
 }
 
 async function loadSnippet() {
     const snips = await getData('weekly_snippets'), entry = snips.find(s => s.week === el('snippet-week-picker').value);
     el('snippet-input').value = entry?.content || '';
     el('snippet-preview-container').innerHTML = parseMarkdown(entry?.content);
-    if(entry?.content) toggleSnippet(true);
+    toggleSnippet(Boolean(entry?.content));
 }
 
-function getWeekNumber(d) {
-    d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    return Math.ceil((((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 1))) / 864e5) + 1) / 7);
+function addDays(date, days) {
+    const result = new Date(date);
+    result.setDate(result.getDate() + days);
+    return result;
+}
+
+function getWeekValue(date = new Date()) {
+    const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+    const year = thursday.getUTCFullYear();
+    const week = Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * 864e5)) + 1;
+    return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+function getWeekEnd(value) {
+    if (!value) return new Date();
+    const [year, week] = value.split('-W').map(Number);
+    const january4 = new Date(year, 0, 4);
+    return addDays(january4, 7 * week - (january4.getDay() || 7));
+}
+
+function escapeHtml(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 function parseMarkdown(t) {
     if (!t) return '<p style="color:var(--text-muted)">No content.</p>';
-    return t.split('\n').map(l => {
+    return escapeHtml(t).split('\n').map(l => {
         l = l.trim(); if (!l) return '<br>';
         if (l.startsWith('### ')) return `<h3>${l.slice(4)}</h3>`;
         if (l.startsWith('## ')) return `<h2>${l.slice(3)}</h2>`;

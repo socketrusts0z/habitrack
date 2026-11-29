@@ -5,7 +5,7 @@
     <title>Habit Dashboard</title>
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#f3f6f4">
 </head>
 <body>
 <div id="splash-screen" class="splash-overlay hidden">
@@ -14,13 +14,17 @@
         <h1>Welcome to HabiTrack</h1>
         <p>Start your journey by creating your first habit!</p>
         <div class="splash-action">
-            <input type="text" id="splash-habit-name" placeholder="e.g., Drink Water">
+            <input type="text" id="splash-habit-name" aria-label="Habit name" placeholder="e.g., Drink Water">
             <button id="splash-create-btn" class="btn-primary">Get Started</button>
         </div>
     </div>
 </div>
 
 <div class="app-container">
+    <header class="app-masthead">
+        <span class="app-mark" aria-hidden="true">✓</span>
+        <h1>HabiTrack</h1>
+    </header>
     <section class="insights-container">
         <div class="header-actions-row">
             <div class="summary-title-wrap">
@@ -35,15 +39,21 @@
                 </div>
             </div>
             <div class="header-actions">
-                <input type="text" id="new-habit-name" placeholder="New habit name...">
+                <input type="text" id="new-habit-name" aria-label="Habit name" placeholder="New habit name...">
                 <button type="button" id="create-habit" class="btn-primary">Create Habit</button>
                 <button type="button" id="share-weekly-card" class="btn-primary" style="background-color: #57606a;">Share Monthly Card</button>
-                <div class="theme-toggle-wrapper">
-                    <button id="theme-toggle" title="Toggle Light/Dark Mode">
-                        <span class="sun-icon">&#x2600;&#xFE0F;</span>
-                        <span class="moon-icon">&#x1F319;</span>
-                    </button>
-                </div>
+                <label class="theme-picker">
+                    <span class="theme-swatch" aria-hidden="true"></span>
+                    <span>Theme</span>
+                    <select id="theme-select" aria-label="Color scheme">
+                        <option value="light">Light</option>
+                        <option value="dark">Dark</option>
+                        <option value="ocean">Ocean</option>
+                        <option value="orchid">Orchid</option>
+                        <option value="terracotta">Terracotta</option>
+                        <option value="midnight">Midnight</option>
+                    </select>
+                </label>
             </div>
         </div>
         <div id="habit-success-rates" class="insights-grid"></div>
@@ -112,9 +122,9 @@
                         <svg class="protein-ring" width="140" height="140" viewBox="0 0 140 140" aria-hidden="true">
                             <defs>
                                 <linearGradient id="protein-ring-gradient" x1="0" y1="0" x2="140" y2="140">
-                                    <stop offset="0%" stop-color="#22c55e"></stop>
-                                    <stop offset="50%" stop-color="#38bdf8"></stop>
-                                    <stop offset="100%" stop-color="#a855f7"></stop>
+                                    <stop offset="0%" stop-color="var(--primary)"></stop>
+                                    <stop offset="50%" stop-color="var(--lvl-3)"></stop>
+                                    <stop offset="100%" stop-color="var(--lvl-2)"></stop>
                                 </linearGradient>
                             </defs>
                             <circle class="protein-ring-bg" cx="70" cy="70" r="56"></circle>
@@ -164,7 +174,7 @@
         </aside>
     </div>
 </div>
-<div id="toast-container"></div>
+<div id="toast-container" role="status"></div>
 <div id="custom-context-menu" class="hidden">
     <div id="set-default-option" class="menu-option" style="color: var(--text-main); border-bottom: 1px solid var(--border);">Set as Default</div>
     <div id="set-icon-option" class="menu-option" style="color: var(--text-main); border-bottom: 1px solid var(--border);">Set Icon</div>
