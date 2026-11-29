@@ -7,7 +7,7 @@ const setAttrs = (node, attrs) => Object.entries(attrs).forEach(([k, v]) => node
 // Storage: chrome.storage for extension, localStorage for PWA
 const isExtensionStorage = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
 const getData = (key) => new Promise((res) => {
-    if (isExtensionStorage) return chrome.storage.local.get([key], r => res(r[key] || []));
+    if (isExtensionStorage) return chrome.storage.local.get([key], r => res(r[key] ?? []));
     try {
         const raw = localStorage.getItem(key);
         res(raw ? JSON.parse(raw) : []);
@@ -37,6 +37,11 @@ const exportAllData = () => new Promise((res) => {
     }
     res(all);
 });
+async function getStringPreference(key, fallback) {
+    const value = await getData(key);
+    return typeof value === 'string' && value ? value : fallback;
+}
+
 const getLocalDateString = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
 const getHabitLists = async () => {
     const [habits, hidden] = await Promise.all([getData('habits_list'), getData('hidden_habits')]);
@@ -46,7 +51,7 @@ const getHabitLists = async () => {
 };
 const getHabitIcons = async () => {
     const icons = await getData('habit_icons');
-    return icons && !Array.isArray(icons) ? icons : {};
+    return Object.assign(Object.create(null), Array.isArray(icons) ? null : icons);
 };
 const roundTo2 = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 const formatNumber = (value) => {
@@ -86,12 +91,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
     window.addEventListener('resize', () => document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`));
 
-    if (await getData('theme_preference') === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    applyTheme(await getData('theme_preference'));
     if (el('date')) el('date').value = getLocalDateString();
     updateDailyDateDisplay();
     
-    const now = new Date();
-    const currentWeekStr = `${now.getFullYear()}-W${getWeekNumber(now).toString().padStart(2, '0')}`;
+    const currentWeekStr = getWeekValue();
     el('snippet-week-picker').value = currentWeekStr;
     el('screen-week-picker').value = currentWeekStr;
     el('protein-trend-week-picker').value = currentWeekStr;
@@ -100,7 +104,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!perfRange || Array.isArray(perfRange)) await setData('performance_range', 'weekly');
     const habitCreateOpen = await getData('habit_create_open');
     if (habitCreateOpen === false) {
-        el('habit-create-panel')?.classList.add('habit-create-hidden');
+        el('habit-create-panel').classList.add('habit-create-hidden');
+        el('habit-create-toggle').setAttribute('aria-expanded', 'false');
     }
     const snippetCollapsed = await getData('snippet_collapsed');
     if (snippetCollapsed === true) {
@@ -108,10 +113,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     if ((await getData('food_list')).length === 0) await setData('food_list', DEFAULT_FOODS);
-    const proteinRange = (await getData('protein_range')) || 'last365';
-    const habitRange = (await getData('habit_range')) || 'last365';
-    const proteinOrder = (await getData('protein_order')) || 'asc';
-    const habitOrder = (await getData('habit_order')) || 'asc';
+    const proteinRange = await getStringPreference('protein_range', 'last365');
+    const habitRange = await getStringPreference('habit_range', 'last365');
+    const proteinOrder = await getStringPreference('protein_order', 'asc');
+    const habitOrder = await getStringPreference('habit_order', 'asc');
     let screenTimeRange = await getData('screen_time_range');
     if (!screenTimeRange || Array.isArray(screenTimeRange)) screenTimeRange = '7';
     let proteinTrendRange = await getData('protein_trend_range');
@@ -135,6 +140,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     setupWeekPickerTapSupport();
     await setupMobileTabs();
     setupGridHaptics();
+    observeChartWidth('screen-time-svg', renderScreenTimeChart);
+    observeChartWidth('protein-trend-svg', renderProteinTrendChart);
 });
 
 async function refreshDashboard() {
@@ -211,13 +218,20 @@ async function setupTrendChartTabs() {
     apply(active, false);
 }
 
+function applyTheme(preference) {
+    const select = el('theme-select');
+    const theme = Array.from(select.options).some(option => option.value === preference) ? preference : 'light';
+    document.documentElement.dataset.theme = theme;
+    select.value = theme;
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name="theme-color"]').content = background;
+}
+
 function setupEventListeners() {
-    el('theme-toggle').onclick = async () => {
-        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        next === 'dark' ? document.documentElement.setAttribute('data-theme', 'dark') : document.documentElement.removeAttribute('data-theme');
-        await setData('theme_preference', next);
-        renderScreenTimeChart();
-        renderProteinTrendChart();
+    el('theme-select').onchange = async (event) => {
+        const theme = event.target.value;
+        applyTheme(theme);
+        await setData('theme_preference', theme);
     };
 
     document.addEventListener('click', (e) => {
@@ -225,13 +239,14 @@ function setupEventListeners() {
         if (!el('emoji-picker').contains(e.target)) el('emoji-picker').classList.add('hidden');
     });
 
-    el('date')?.addEventListener('change', () => { updateDailyDateDisplay(); refreshDashboard(); });
-    el('daily-date-btn')?.addEventListener('click', () => el('date')?.showPicker?.() || el('date')?.click());
+    el('date').addEventListener('change', async () => {
+        const date = el('date');
+        if (!date.value) date.value = getLocalDateString();
+        updateDailyDateDisplay();
+        await Promise.all([loadDailySelections(date.value), updateWeeklyInsights(), renderGraph()]);
+    });
     el('jump-to-today')?.addEventListener('click', () => {
-        const input = el('date');
-        if (!input) return;
-        input.value = getLocalDateString();
-        input.dispatchEvent(new Event('change', { bubbles: true }));
+        selectDashboardDate(getLocalDateString());
     });
     el('performance-range-toggle').onclick = (e) => {
         e.stopPropagation();
@@ -241,6 +256,8 @@ function setupEventListeners() {
         e.stopPropagation();
         const panel = el('habit-create-panel');
         const isHidden = panel.classList.toggle('habit-create-hidden');
+        e.currentTarget.setAttribute('aria-expanded', !isHidden);
+        if (!isHidden) el('new-habit-name').focus();
         await setData('habit_create_open', !isHidden);
     };
     document.addEventListener('click', () => {
@@ -340,18 +357,35 @@ function setupEventListeners() {
         }
     };
 
-    const createHabit = async (name) => {
-        if (!name) return;
-        const habits = await getData('habits_list');
-        if (!habits.includes(name)) {
-            habits.push(name);
-            await setData('habits_list', habits);
-            renderHabitTrackers(); showToast('Created');
+    let creatingHabit = false;
+    const createHabit = async (input) => {
+        const name = input.value.trim();
+        if (!name || creatingHabit) return;
+        creatingHabit = true;
+        try {
+            const habits = await getData('habits_list');
+            if (habits.includes(name)) {
+                showToast('That habit already exists');
+                return;
+            }
+            await setData('habits_list', [...habits, name]);
+            if (input.value.trim() === name) input.value = '';
+            await Promise.all([renderHabitTrackers(), updateWeeklyInsights()]);
+            showToast('Created');
+        } finally {
+            creatingHabit = false;
         }
     };
 
-    el('create-habit').onclick = () => { createHabit(el('new-habit-name').value.trim()); el('new-habit-name').value = ''; };
-    el('splash-create-btn').onclick = () => createHabit(el('splash-habit-name').value.trim());
+    for (const [inputId, buttonId] of [['new-habit-name', 'create-habit'], ['splash-habit-name', 'splash-create-btn']]) {
+        const input = el(inputId);
+        el(buttonId).onclick = () => createHabit(input);
+        input.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            createHabit(input);
+        });
+    }
     el('splash-import-btn').onclick = () => el('splash-import-file')?.click();
     el('splash-import-file').onchange = async (e) => {
         const file = e.target.files && e.target.files[0];
@@ -420,13 +454,20 @@ function setupEventListeners() {
     };
 
     el('delete-option').onclick = async () => {
-        if (habitToDelete && confirm(`Delete "${habitToDelete}"?`)) {
-            const hList = (await getData('habits_list')).filter(h => h !== habitToDelete);
-            const hData = (await getData('habit_history')).filter(h => h.habit_name !== habitToDelete);
-            const hidden = (await getData('hidden_habits')).filter(h => h !== habitToDelete);
-            await setData('habits_list', hList); await setData('habit_history', hData); await setData('hidden_habits', hidden);
-            renderHabitTrackers(); updateWeeklyInsights();
-        }
+        const name = habitToDelete;
+        if (!name || !confirm(`Delete "${name}"?`)) return;
+        const [{ habits, hidden }, history, icons, defaultHabit] = await Promise.all([
+            getHabitLists(), getData('habit_history'), getHabitIcons(), getData('default_habit')
+        ]);
+        delete icons[name];
+        await setData('habits_list', habits.filter(habit => habit !== name));
+        await Promise.all([
+            setData('habit_history', history.filter(entry => entry.habit_name !== name)),
+            setData('hidden_habits', hidden.filter(habit => habit !== name)),
+            setData('habit_icons', icons)
+        ]);
+        if (defaultHabit === name) await setData('default_habit', '');
+        await Promise.all([renderHabitTrackers(), updateWeeklyInsights()]);
     };
 
     el('import-btn').onclick = async () => {
@@ -495,6 +536,12 @@ function setupWeekPickerTapSupport() {
     });
 }
 
+function selectDashboardDate(date) {
+    const input = el('date');
+    input.value = date;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 function updateDailyDateDisplay() {
     const input = el('date');
     const label = el('daily-date-display');
@@ -561,7 +608,8 @@ function setupGridHaptics() {
 
 async function buildMonthlyCardData() {
     const days = 30;
-    const last30 = Array.from({length: days}, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5)));
+    const today = new Date();
+    const last30 = Array.from({length: days}, (_, i) => getLocalDateString(addDays(today, -i)));
     const startDate = last30[last30.length - 1];
     const endDate = last30[0];
     const [pD, hD, sD, lists] = await Promise.all([
@@ -583,7 +631,7 @@ async function buildMonthlyCardData() {
         const done = hD.filter(d => d.habit_name === h && last30.includes(d.date) && d.performed).length;
         totalCompletions += done;
         if (done > 0) activeHabits++;
-        const streak = await getStreakData(h, 'pb');
+        const { pb: streak } = getHabitStreaks(hD, h);
         if (streak > bestStreak) bestStreak = streak;
     }
     const totalPossible = visibleHabits.length * days;
@@ -730,6 +778,16 @@ function toggleSnippet(toPreview) {
     }
 }
 
+function observeChartWidth(id, renderChart) {
+    const container = el(id).parentElement;
+    let previousWidth = container.clientWidth;
+    new ResizeObserver(() => {
+        const width = container.clientWidth;
+        if (width > 0 && width !== previousWidth) renderChart();
+        previousWidth = width;
+    }).observe(container);
+}
+
 async function renderScreenTimeChart() {
     const svg = el('screen-time-svg'), 
           rangeRaw = el('screen-time-range')?.value,
@@ -745,15 +803,7 @@ async function renderScreenTimeChart() {
     const cW = w - pL - pR, cH = h - pT - pB;
     const pts = [];
 
-    // Anchor calculation based on week picker
-    let endDate = new Date();
-    if (weekVal) {
-        const [year, week] = weekVal.split('-W');
-        // Get the Sunday of that week
-        endDate = new Date(year, 0, 1 + (week - 1) * 7);
-        const dayOfWeek = endDate.getDay();
-        endDate.setDate(endDate.getDate() + (7 - dayOfWeek));
-    }
+    const endDate = getWeekEnd(weekVal);
 
     for (let i = range - 1; i >= 0; i--) {
         const d = new Date(endDate);
@@ -797,7 +847,7 @@ async function renderScreenTimeChart() {
         const circ = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         setAttrs(circ, { cx: getX(i), cy: getY(pt.val), r: 4, fill: "var(--primary)" });
         circ.style.cursor = "pointer";
-        circ.onclick = () => { el('date').value = pt.date; refreshDashboard(); };
+        circ.onclick = () => selectDashboardDate(pt.date);
         const t = document.createElementNS("http://www.w3.org/2000/svg", "title");
         t.textContent = `${pt.date}: ${pt.val.toFixed(1)}h`; circ.appendChild(t);
         svg.appendChild(circ);
@@ -822,13 +872,7 @@ async function renderProteinTrendChart() {
     const cW = w - pL - pR, cH = h - pT - pB;
     const pts = [];
 
-    let endDate = new Date();
-    if (weekVal) {
-        const [year, week] = weekVal.split('-W');
-        endDate = new Date(year, 0, 1 + (week - 1) * 7);
-        const dayOfWeek = endDate.getDay();
-        endDate.setDate(endDate.getDate() + (7 - dayOfWeek));
-    }
+    const endDate = getWeekEnd(weekVal);
 
     for (let i = range - 1; i >= 0; i--) {
         const d = new Date(endDate);
@@ -869,14 +913,14 @@ async function renderProteinTrendChart() {
         pathD += ` C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
     }
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    setAttrs(path, { d: pathD, fill: "none", stroke: "#16a34a", "stroke-width": "2.5" });
+    setAttrs(path, { d: pathD, fill: "none", stroke: "var(--primary)", "stroke-width": "2.5" });
     svg.appendChild(path);
 
     pts.forEach((pt, i) => {
         const circ = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        setAttrs(circ, { cx: getX(i), cy: getY(pt.val), r: 4, fill: "#16a34a" });
+        setAttrs(circ, { cx: getX(i), cy: getY(pt.val), r: 4, fill: "var(--primary)" });
         circ.style.cursor = "pointer";
-        circ.onclick = () => { el('date').value = pt.date; refreshDashboard(); };
+        circ.onclick = () => selectDashboardDate(pt.date);
         const t = document.createElementNS("http://www.w3.org/2000/svg", "title");
         t.textContent = `${pt.date}: ${formatNumber(pt.val)}g`;
         circ.appendChild(t);
@@ -900,21 +944,21 @@ async function updateWeeklyInsights() {
         getHabitLists(),
         getHabitIcons()
     ]);
+    const existingCards = new Map(Array.from(cont.children, (card) => [card.dataset.statKey, card]));
     const hiddenSet = new Set(lists.hidden);
     const hL = lists.habits.filter(h => !hiddenSet.has(h));
-    const cardId = (name) => `stat-${name.replace(/\s+/g, '-').toLowerCase()}`;
-    const keepIds = new Set([cardId('Avg Protein'), cardId('Avg Screen'), ...hL.map(cardId)]);
     const avgP = pD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.protein_grams, 0) / days;
     const avgS = sD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.total_minutes, 0) / (days * 60);
-    updateStatCard(cont, "Avg Protein", `${Math.round(avgP)}g`);
-    updateStatCard(cont, "Avg Screen", `${avgS.toFixed(1)}h`);
+    updateStatCard(cont, existingCards, "Avg Protein", `${Math.round(avgP)}g`);
+    updateStatCard(cont, existingCards, "Avg Screen", `${avgS.toFixed(1)}h`);
     for (const h of hL) {
         const done = hD.filter(d => d.habit_name === h && dates.includes(d.date) && d.performed).length;
         const doneForSelectedDate = !!hD.find(d => d.habit_name === h && d.date === selectedDate && d.performed);
-        const streak = await getStreakData(h, 'streak'), pb = await getStreakData(h, 'pb');
+        const { streak, pb } = getHabitStreaks(hD, h);
         const emoji = icons[h] ? `${icons[h]} ` : '';
         updateStatCard(
             cont,
+            existingCards,
             h,
             `${Math.round((done / days) * 100)}%`,
             streak,
@@ -923,9 +967,7 @@ async function updateWeeklyInsights() {
             { habitName: h, isDone: doneForSelectedDate, selectedDate, shortDate, isToday }
         );
     }
-    cont.querySelectorAll('.stat-card').forEach((card) => {
-        if (!keepIds.has(card.id)) card.remove();
-    });
+    existingCards.forEach(card => card.remove());
 }
 
 function getPerformanceRange(range) {
@@ -951,25 +993,26 @@ function getPerformanceRange(range) {
         return { label: 'Yearly', days: dates.length || 1, dates };
     }
     if (range === 'last30') {
-        const dates = Array.from({length: 30}, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5)));
+        const dates = Array.from({length: 30}, (_, i) => getLocalDateString(addDays(today, -i)));
         return { label: 'Last 30 Days', days: 30, dates };
     }
-    const dates = Array.from({length: 7}, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5)));
+    const dates = Array.from({length: 7}, (_, i) => getLocalDateString(addDays(today, -i)));
     return { label: 'Weekly', days: 7, dates };
 }
 
-async function getStreakData(name, type) {
-    const data = (await getData('habit_history')).filter(d => d.habit_name === name && d.performed).map(e => e.date).sort();
-    if (!data.length) return 0;
-    let max = 0, curr = 0, last = null;
-    for (const d of data) {
-        const c = new Date(d);
-        curr = (last && Math.ceil(Math.abs(c - last) / 864e5) === 1) ? curr + 1 : 1;
-        max = Math.max(max, curr); last = c;
+function getHabitStreaks(history, name, today = new Date()) {
+    const dates = [...new Set(history.filter(entry => entry.habit_name === name && entry.performed)
+        .map(entry => entry.date))].sort();
+    const todayKey = getLocalDateString(today);
+    const yesterdayKey = getLocalDateString(addDays(today, -1));
+    let pb = 0, consecutive = 0, streak = 0, previousDate;
+    for (const date of dates) {
+        consecutive = Date.parse(date) - Date.parse(previousDate) === 864e5 ? consecutive + 1 : 1;
+        pb = Math.max(pb, consecutive);
+        if (date === todayKey || date === yesterdayKey) streak = consecutive;
+        previousDate = date;
     }
-    if (type === 'pb') return max;
-    const today = getLocalDateString(), yest = getLocalDateString(new Date(Date.now() - 864e5));
-    return (data.includes(today) || data.includes(yest)) ? curr : 0;
+    return { streak, pb };
 }
 
 async function toggleHabitForDate(habitName, date, nextDone, shortDate) {
@@ -996,12 +1039,18 @@ function openHabitContextMenu(habitName, anchorEl) {
     menu.style.cssText = `top:${top}px;left:${left}px;`;
 }
 
-function updateStatCard(cont, title, val, streak = 0, pb = 0, displayTitle = null, toggleMeta = null) {
-    const id = `stat-${title.replace(/\s+/g, '-').toLowerCase()}`;
-    let c = el(id);
-    if (!c) { c = document.createElement('div'); c.className = 'stat-card'; c.id = id; cont.appendChild(c); }
+function updateStatCard(cont, existingCards, title, val, streak = 0, pb = 0, displayTitle = null, toggleMeta = null) {
+    const key = `${toggleMeta ? 'habit' : 'metric'}:${title}`;
+    let c = existingCards.get(key);
+    existingCards.delete(key);
+    if (!c) {
+        c = document.createElement('div');
+        c.className = 'stat-card';
+        c.dataset.statKey = key;
+        cont.appendChild(c);
+    }
     const label = displayTitle || title;
-    c.innerHTML = `<div class="stat-label-row"><span class="stat-label">${label}</span>${toggleMeta ? `<div class="stat-label-actions"><button type="button" class="stat-menu-btn" aria-label="Habit menu">⋮</button><span class="stat-status-dot ${toggleMeta.isDone ? 'done' : ''}" aria-hidden="true">✓</span></div>` : ''}</div><div class="stat-main"><span class="stat-value">${val}</span>${streak ? `<span class="stat-streak">🔥${streak}</span>` : ''}</div>${pb ? `<div class="stat-pb">Best: ${pb}</div>` : ''}`;
+    c.innerHTML = `<div class="stat-label-row"><span class="stat-label">${escapeHtml(label)}</span>${toggleMeta ? `<div class="stat-label-actions"><button type="button" class="stat-menu-btn" aria-label="Habit menu">⋮</button><span class="stat-status-dot ${toggleMeta.isDone ? 'done' : ''}" aria-hidden="true">✓</span></div>` : ''}</div><div class="stat-main"><span class="stat-value">${val}</span>${streak ? `<span class="stat-streak">🔥${streak}</span>` : ''}</div>${pb ? `<div class="stat-pb">Best: ${pb}</div>` : ''}`;
     if (!toggleMeta) {
         c.classList.remove('habit-toggle-card');
         c.classList.remove('habit-toggle-done');
@@ -1064,13 +1113,7 @@ async function renderGraph() {
         day.setAttribute('tabindex', '0');
         day.onclick = () => {
             proteinGraphSelectedDate = s;
-            const dateInput = el('date');
-            if (!dateInput) {
-                renderGraph();
-                return;
-            }
-            dateInput.value = s;
-            dateInput.dispatchEvent(new Event('change', { bubbles: true }));
+            selectDashboardDate(s);
         };
         day.onkeydown = (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -1089,17 +1132,15 @@ async function renderHabitTrackers() {
     const visibleHabits = habits.filter(h => !hiddenSet.has(h));
     const nav = el('habit-navigation'), cont = el('habit-grid-container'), hiddenWrap = el('hidden-habits');
     el('splash-screen').classList.toggle('hidden', habits.length > 0);
-    if (!habits.length) {
-        if (nav) nav.innerHTML = '';
-        if (cont) cont.innerHTML = '';
-        if (hiddenWrap) hiddenWrap.classList.add('hidden');
-        return;
-    }
-    nav.innerHTML = '';
+    const visibleGridIds = new Set(visibleHabits.map(name => `habit-${name}`));
+    Array.from(cont.children).forEach(grid => {
+        if (!visibleGridIds.has(grid.id)) grid.remove();
+    });
+    nav.replaceChildren();
     visibleHabits.forEach(h => {
-        const btn = document.createElement('div'); btn.className = 'habit-nav-item'; btn.dataset.habit = h;
-        const emoji = icons[h] ? `<span class="habit-emoji">${icons[h]}</span>` : '';
-        btn.innerHTML = `<span class="habit-label">${emoji}<span class="habit-name">${h}</span></span>`;
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'habit-nav-item'; btn.dataset.habit = h;
+        const emoji = icons[h] ? `<span class="habit-emoji">${escapeHtml(icons[h])}</span>` : '';
+        btn.innerHTML = `<span class="habit-label">${emoji}<span class="habit-name">${escapeHtml(h)}</span></span>`;
         btn.onclick = () => showHabitGrid(h);
         nav.appendChild(btn);
         if (!el(`habit-${h}`)) {
@@ -1115,7 +1156,7 @@ async function renderHabitTrackers() {
             const label = document.createElement('span'); label.textContent = 'Hidden:';
             hiddenWrap.appendChild(label);
             hidden.forEach(h => {
-                const pill = document.createElement('span'); pill.className = 'hidden-habit-pill'; pill.textContent = h;
+                const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'hidden-habit-pill'; pill.textContent = h;
                 if (icons[h]) pill.textContent = `${icons[h]} ${h}`;
                 pill.title = `Show ${h}`;
                 pill.onclick = async () => {
@@ -1180,10 +1221,10 @@ function getDisplayRange(range) {
         return { dates };
     }
     if (range === 'week') {
-        const dates = Array.from({ length: 7 }, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5))).reverse();
+        const dates = Array.from({ length: 7 }, (_, i) => getLocalDateString(addDays(today, -i))).reverse();
         return { dates };
     }
-    const dates = Array.from({ length: 365 }, (_, i) => getLocalDateString(new Date(Date.now() - i * 864e5))).reverse();
+    const dates = Array.from({ length: 365 }, (_, i) => getLocalDateString(addDays(today, -i))).reverse();
     return { dates };
 }
 
@@ -1218,7 +1259,7 @@ async function renderFoods() {
         const box = document.createElement('div');
         box.className = 'food-box';
         box.setAttribute('data-name', food.name);
-        box.innerHTML = `${allowDelete ? '<span class="delete-food-btn">&times;</span>' : ''}<div class="food-name" title="${food.name}">${food.name}</div><div class="food-protein-badge">${food.protein_per_serving}g</div>`;
+        box.innerHTML = `${allowDelete ? '<span class="delete-food-btn">&times;</span>' : ''}<div class="food-name" title="${escapeHtml(food.name)}">${escapeHtml(food.name)}</div><div class="food-protein-badge">${escapeHtml(food.protein_per_serving)}g</div>`;
         box.onclick = async (e) => {
             if (allowDelete && e.target.className === 'delete-food-btn') {
                 if (confirm("Delete?")) {
@@ -1345,31 +1386,56 @@ async function loadDailySelections(date) {
 function showHabitGrid(name) {
     activeHabitName = name;
     document.querySelectorAll('.habit-grid-instance').forEach(g => g.classList.toggle('hidden', g.id !== `habit-${name}`));
-    document.querySelectorAll('.habit-nav-item').forEach(i => i.classList.toggle('active', i.dataset.habit === name));
+    document.querySelectorAll('.habit-nav-item').forEach(item => {
+        const active = item.dataset.habit === name;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-pressed', active);
+    });
 }
 
 
 function showToast(m) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = m;
-    el('toast-container').appendChild(t); setTimeout(() => t.remove(), 2500);
+    el('toast-container').replaceChildren(t);
+    setTimeout(() => t.remove(), 2500);
 }
 
 async function loadSnippet() {
     const snips = await getData('weekly_snippets'), entry = snips.find(s => s.week === el('snippet-week-picker').value);
     el('snippet-input').value = entry?.content || '';
     el('snippet-preview-container').innerHTML = parseMarkdown(entry?.content);
-    if(entry?.content) toggleSnippet(true);
+    toggleSnippet(Boolean(entry?.content));
 }
 
-function getWeekNumber(d) {
-    d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-    return Math.ceil((((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 1))) / 864e5) + 1) / 7);
+function addDays(date, days) {
+    const result = new Date(date);
+    result.setDate(result.getDate() + days);
+    return result;
+}
+
+function getWeekValue(date = new Date()) {
+    const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+    const year = thursday.getUTCFullYear();
+    const week = Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * 864e5)) + 1;
+    return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+function getWeekEnd(value) {
+    if (!value) return new Date();
+    const [year, week] = value.split('-W').map(Number);
+    const january4 = new Date(year, 0, 4);
+    return addDays(january4, 7 * week - (january4.getDay() || 7));
+}
+
+function escapeHtml(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 function parseMarkdown(t) {
     if (!t) return '<p style="color:var(--text-muted)">No content.</p>';
-    return t.split('\n').map(l => {
+    return escapeHtml(t).split('\n').map(l => {
         l = l.trim(); if (!l) return '<br>';
         if (l.startsWith('### ')) return `<h3>${l.slice(4)}</h3>`;
         if (l.startsWith('## ')) return `<h2>${l.slice(3)}</h2>`;
