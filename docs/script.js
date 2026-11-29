@@ -87,7 +87,10 @@ const normalizeLegacyFoods = (foodsRaw) => {
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
-    if (navigator.standalone === true) document.documentElement.classList.add('ios-standalone');
+    if (navigator.standalone === true) {
+        document.documentElement.classList.add('ios-standalone');
+        await setupLogoSpacing();
+    }
     // Prevent keyboard zoom jumps on iOS
     document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
     window.addEventListener('resize', () => document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`));
@@ -217,6 +220,40 @@ async function setupTrendChartTabs() {
         tab.onclick = () => apply(tab.dataset.trendChart, true);
     });
     apply(active, false);
+}
+
+async function setupLogoSpacing() {
+    const input = el('logo-spacing');
+    const output = el('logo-spacing-value');
+    const settings = el('logo-spacing-settings');
+    const apply = () => {
+        const value = input.valueAsNumber;
+        document.documentElement.style.setProperty('--logo-spacing', `${value}px`);
+        output.value = `${value} px`;
+        input.setAttribute('aria-valuetext', `${value} pixels`);
+    };
+    const save = () => setData('logo_spacing', input.valueAsNumber);
+
+    const saved = await getData('logo_spacing');
+    if (Number.isInteger(saved) && saved >= Number(input.min) && saved <= Number(input.max)) {
+        input.value = saved;
+    }
+    apply();
+    input.addEventListener('input', apply);
+    input.addEventListener('change', save);
+    el('reset-logo-spacing').onclick = () => {
+        input.value = input.defaultValue;
+        apply();
+        return save();
+    };
+    settings.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !settings.open) return;
+        settings.open = false;
+        settings.querySelector('summary').focus();
+    });
+    document.addEventListener('click', event => {
+        if (settings.open && !settings.contains(event.target)) settings.open = false;
+    });
 }
 
 function applyTheme(preference) {

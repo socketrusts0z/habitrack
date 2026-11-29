@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=21">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -30,6 +30,15 @@
     <header class="app-masthead">
         <span class="app-mark" aria-hidden="true">✓</span>
         <h1>HabiTrack</h1>
+        <details id="logo-spacing-settings" class="logo-spacing-settings">
+            <summary>Logo spacing</summary>
+            <div class="logo-spacing-panel">
+                <label for="logo-spacing">Space above logo</label>
+                <output id="logo-spacing-value" for="logo-spacing">23 px</output>
+                <input id="logo-spacing" type="range" min="0" max="64" step="1" value="23">
+                <button id="reset-logo-spacing" type="button">Reset</button>
+            </div>
+        </details>
     </header>
     <section class="insights-container">
         <div class="header-actions-row">
@@ -313,7 +322,7 @@
     <div id="delete-option" class="menu-option">Delete Habit</div>
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
-<script src="script.js?v=14"></script>
+<script src="script.js?v=21"></script>
 <script src="github-sync.js?v=14"></script>
 <script>
 if ("serviceWorker" in navigator) {

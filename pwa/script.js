@@ -62,7 +62,10 @@ const getHabitIcons = async () => {
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
-    if (navigator.standalone === true) document.documentElement.classList.add('ios-standalone');
+    if (navigator.standalone === true) {
+        document.documentElement.classList.add('ios-standalone');
+        await setupLogoSpacing();
+    }
     applyTheme(await getData('theme_preference'));
     if (el('date')) el('date').value = getLocalDateString();
     
@@ -92,6 +95,40 @@ async function refreshDashboard() {
     await updateWeeklyInsights();
     await renderScreenTimeChart();
     await loadSnippet();
+}
+
+async function setupLogoSpacing() {
+    const input = el('logo-spacing');
+    const output = el('logo-spacing-value');
+    const settings = el('logo-spacing-settings');
+    const apply = () => {
+        const value = input.valueAsNumber;
+        document.documentElement.style.setProperty('--logo-spacing', `${value}px`);
+        output.value = `${value} px`;
+        input.setAttribute('aria-valuetext', `${value} pixels`);
+    };
+    const save = () => setData('logo_spacing', input.valueAsNumber);
+
+    const saved = await getData('logo_spacing');
+    if (Number.isInteger(saved) && saved >= Number(input.min) && saved <= Number(input.max)) {
+        input.value = saved;
+    }
+    apply();
+    input.addEventListener('input', apply);
+    input.addEventListener('change', save);
+    el('reset-logo-spacing').onclick = () => {
+        input.value = input.defaultValue;
+        apply();
+        return save();
+    };
+    settings.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !settings.open) return;
+        settings.open = false;
+        settings.querySelector('summary').focus();
+    });
+    document.addEventListener('click', event => {
+        if (settings.open && !settings.contains(event.target)) settings.open = false;
+    });
 }
 
 function applyTheme(preference) {
