@@ -87,6 +87,7 @@ const normalizeLegacyFoods = (foodsRaw) => {
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
+    if (navigator.standalone === true) document.documentElement.classList.add('ios-standalone');
     // Prevent keyboard zoom jumps on iOS
     document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
     window.addEventListener('resize', () => document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`));
