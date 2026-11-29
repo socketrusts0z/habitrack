@@ -274,6 +274,8 @@ function setupEventListeners() {
     el('delete-option').onclick = async () => {
         const name = habitToDelete;
         if (!name || !confirm(`Delete "${name}"?`)) return;
+        el('custom-context-menu').classList.add('hidden');
+        habitToDelete = null;
         const [{ habits, hidden }, history, icons, defaultHabit] = await Promise.all([
             getHabitLists(), getData('habit_history'), getHabitIcons(), getData('default_habit')
         ]);
