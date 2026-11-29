@@ -428,7 +428,7 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
     body { font-size: 17px; }
     .app-container { padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.75rem 0.75rem; }
     /* The iOS Home Screen status-bar blur can extend past the top safe area. */
-    .ios-standalone .app-container { padding-top: calc(0.5rem + env(safe-area-inset-top, 0px)); }
+    .ios-standalone .app-container { padding-top: calc(13px + env(safe-area-inset-top, 0px)); }
     .card { padding: 1rem; border-radius: 14px; }
     .section-title { font-size: 1.1rem; }
     .header-actions-row { gap: 12px; position: relative; }
