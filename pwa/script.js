@@ -62,6 +62,7 @@ const getHabitIcons = async () => {
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
+    if (navigator.standalone === true) document.documentElement.classList.add('ios-standalone');
     applyTheme(await getData('theme_preference'));
     if (el('date')) el('date').value = getLocalDateString();
     
