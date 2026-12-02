@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=23">
+    <link rel="stylesheet" href="style.css?v=25">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -100,6 +100,12 @@
                     <h2 id="mood-check-in-title" class="section-title">Mood check-in</h2>
                     <span id="mood-check-in-date"></span>
                 </div>
+                <label class="mood-period">
+                    Check-in time
+                    <select id="mood-period" class="search-bar">
+                        <option value="day">Whole day</option>
+                    </select>
+                </label>
                 <div id="mood-options" class="mood-options" role="group" aria-label="Choose a mood"></div>
                 <p id="mood-status" class="mood-status" role="status"></p>
                 <details id="mood-details" class="mood-details hidden">
@@ -135,10 +141,12 @@
                 <div id="mood-weekdays" class="mood-calendar" aria-hidden="true"></div>
                 <div id="mood-calendar" class="mood-calendar" role="group" aria-label="Daily moods"></div>
                 <div id="mood-legend" class="mood-legend" aria-label="Mood scale"></div>
+                <p id="mood-quarter-legend" class="mood-quarter-legend hidden">Split squares show overnight and morning on top, afternoon and evening below.</p>
                 <div class="mood-readout" role="status">
                     <strong id="mood-day-title"></strong>
                     <p id="mood-day-tag" class="mood-day-tag hidden"></p>
                     <p id="mood-day-note" class="mood-day-note hidden"></p>
+                    <div id="mood-day-quarters" class="mood-day-quarters"></div>
                 </div>
             </section>
 
@@ -336,7 +344,7 @@
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
 <script src="script.js?v=23"></script>
-<script src="mood.js?v=23"></script>
+<script src="mood.js?v=25"></script>
 <script src="github-sync.js?v=22"></script>
 <script>
 if ("serviceWorker" in navigator) {
