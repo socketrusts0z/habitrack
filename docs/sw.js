@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "habit-tracker-";
-const CACHE_NAME = CACHE_PREFIX + "v23";
+const CACHE_NAME = CACHE_PREFIX + "v24";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -14,7 +14,10 @@ const APP_SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL.map((path) =>
+        new Request(new URL(path, self.registration.scope), { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -42,7 +45,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       try {
-        const response = await fetch(event.request);
+        const response = await fetch(event.request, { cache: "reload" });
         if (response.ok) await cache.put(index, response.clone());
         return response;
       } catch {
