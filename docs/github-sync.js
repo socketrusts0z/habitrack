@@ -3,8 +3,8 @@
     'use strict';
     const PREFIX = 'habitrack_sync_';
     const DATA_KEYS = ['habits_list', 'hidden_habits', 'default_habit', 'habit_history',
-        'habit_icons', 'food_recipes', 'protein_intake', 'food_list', 'screentime_history', 'weekly_snippets'];
-    const MONTHLY_KEYS = ['habit_history', 'protein_intake', 'screentime_history'];
+        'habit_icons', 'food_recipes', 'protein_intake', 'food_list', 'weekly_snippets'];
+    const MONTHLY_KEYS = ['habit_history', 'protein_intake'];
     const INDEX_PATH = 'habitrack/index.json';
     const SETTINGS_PATH = 'habitrack/settings.json';
     const byId = id => document.getElementById(id);
@@ -167,7 +167,13 @@
             if (legacy) {
                 const legacyBase = sameRepo && /^[a-f0-9]{40}$/.test(last.commit || '')
                     ? await getFile('latest.json', last.commit) : null;
-                if (legacyBase?.sha !== legacy.sha && serialize(decodeFile(legacy).data) !== serialize(data)) throw conflict();
+                if (legacyBase?.sha !== legacy.sha) {
+                    const legacyData = decodeFile(legacy)?.data;
+                    if (!legacyData || typeof legacyData !== 'object') throw conflict();
+                    // Ignore the retired log when comparing an older snapshot to the current data.
+                    delete legacyData.screentime_history;
+                    if (serialize(legacyData) !== serialize(data)) throw conflict();
+                }
             }
         }
         const at = new Date().toISOString();

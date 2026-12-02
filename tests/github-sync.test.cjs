@@ -3,7 +3,7 @@ const {createHash, webcrypto} = require('node:crypto');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const syncCode = readFileSync('docs/github-sync.js', 'utf8');
-function app({ privateRepo = true, failure, userFailure, repoFailure, persistent = {} } = {}) {
+function app({ privateRepo = true, failure, userFailure, repoFailure, persistent = {}, legacyData } = {}) {
     const ids = ['sync-repository','sync-token','sync-remember','github-sync-btn','github-sync-status','github-sync-link','sync-forget','clear-all-btn','github-sync-settings','sync-test','sync-token-status'];
     const elements = Object.fromEntries(ids.map(id => [id, { value:'', checked:false, hidden:true, dataset:{}, focus(){this.focused=true;}, events:{}, addEventListener(type, fn) { this.events[type] = fn; } }]));
     const storage = new Map(Object.entries({habit_history: JSON.stringify([{name:'睡眠',date:'2026-11-17'}]), ...persistent}));
@@ -15,6 +15,7 @@ function app({ privateRepo = true, failure, userFailure, repoFailure, persistent
         sha: createHash('sha1').update('blob ' + Buffer.byteLength(content) + '\0' + content).digest('hex'),
         content: Buffer.from(content).toString('base64')
     });
+    if (legacyData) files.set('latest.json', blob(JSON.stringify({data: legacyData})));
     const context = { document: {getElementById:id=>elements[id]}, localStorage: {
         getItem:k=>storage.get(k)??null, setItem:(k,v)=>storage.set(k,v), removeItem:k=>storage.delete(k)
     }, isExtensionStorage:false, navigator:{onLine:true}, Intl, Date, TextEncoder, TextDecoder, crypto:webcrypto, atob:s=>Buffer.from(s,'base64').toString('binary'), AbortController, setTimeout, clearTimeout,
@@ -94,6 +95,20 @@ function app({ privateRepo = true, failure, userFailure, repoFailure, persistent
     verified.elements['sync-token'].events.input();assert.match(verified.elements['sync-token-status'].textContent,/not verified/);
     const conflict=app({failure:409});await conflict.run();assert.match(conflict.elements['github-sync-status'].textContent,/Snapshot changed/);assert.equal(conflict.elements['github-sync-link'].hidden,true);assert.equal(conflict.elements['github-sync-btn'].disabled,false);
     const corrupt=app({persistent:{habit_history:'not JSON'}});await corrupt.run();assert.ok(!corrupt.calls.some(c=>c.options.method==='PUT'));assert.match(corrupt.elements['github-sync-status'].textContent,/Cannot read/);
+    // Retired logs can stay in local backups and old Git commits without entering new snapshots.
+    const screenHistory = [{date:'2026-08-01',total_minutes:90}];
+    const legacyData = {habit_history:[{name:'睡眠',date:'2026-11-17'}],screentime_history:screenHistory};
+    const migrated = app({legacyData, persistent:{screentime_history:JSON.stringify(screenHistory)}});
+    await migrated.run();
+    assert.equal(migrated.elements['github-sync-status'].dataset.state,'success');
+    const migrationTree = JSON.parse(migrated.calls.find(c=>c.url.endsWith('/git/trees')).options.body).tree;
+    assert.ok(migrationTree.some(e=>e.path==='habitrack/logs/2026-11.json'));
+    assert.doesNotMatch(JSON.stringify(migrationTree), /screentime_history|2026-08/);
+    assert.deepEqual(JSON.parse(migrated.storage.get('screentime_history')),screenHistory);
+    const legacyConflict = app({legacyData:{...legacyData, habit_history:[]}});
+    await legacyConflict.run();
+    assert.match(legacyConflict.elements['github-sync-status'].textContent,/No files were overwritten/);
+    assert.ok(!legacyConflict.calls.some(c=>c.url.endsWith('/git/trees')));
     // Verify the existing regular backup path filters remembered credentials too.
     const main=readFileSync('docs/script.js','utf8');const fn=main.slice(main.indexOf('const exportAllData ='),main.indexOf('const getLocalDateString'));
     const backup=app({persistent:{habitrack_sync_token:'secret',habitrack_sync_repository:'owner/data'}});

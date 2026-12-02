@@ -101,7 +101,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     
     const currentWeekStr = getWeekValue();
     el('snippet-week-picker').value = currentWeekStr;
-    el('screen-week-picker').value = currentWeekStr;
     el('protein-trend-week-picker').value = currentWeekStr;
 
     const perfRange = await getData('performance_range');
@@ -121,30 +120,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     const habitRange = await getStringPreference('habit_range', 'last365');
     const proteinOrder = await getStringPreference('protein_order', 'asc');
     const habitOrder = await getStringPreference('habit_order', 'asc');
-    let screenTimeRange = await getData('screen_time_range');
-    if (!screenTimeRange || Array.isArray(screenTimeRange)) screenTimeRange = '7';
     let proteinTrendRange = await getData('protein_trend_range');
     if (!proteinTrendRange || Array.isArray(proteinTrendRange)) proteinTrendRange = '7';
     await setData('protein_range', proteinRange);
     await setData('habit_range', habitRange);
     await setData('protein_order', proteinOrder);
     await setData('habit_order', habitOrder);
-    await setData('screen_time_range', screenTimeRange);
     await setData('protein_trend_range', proteinTrendRange);
     if (el('protein-range')) el('protein-range').value = proteinRange;
     if (el('habit-range')) el('habit-range').value = habitRange;
     if (el('protein-order')) el('protein-order').value = proteinOrder;
     if (el('habit-order')) el('habit-order').value = habitOrder;
-    if (el('screen-time-range')) el('screen-time-range').value = screenTimeRange;
     if (el('protein-trend-range')) el('protein-trend-range').value = proteinTrendRange;
-    await setupTrendChartTabs();
     await refreshDashboard();
     setupEventListeners();
     await setupRecipes();
     setupWeekPickerTapSupport();
     await setupMobileTabs();
     setupGridHaptics();
-    observeChartWidth('screen-time-svg', renderScreenTimeChart);
     observeChartWidth('protein-trend-svg', renderProteinTrendChart);
 });
 
@@ -154,7 +147,6 @@ async function refreshDashboard() {
     await renderGraph();
     await renderHabitTrackers();
     await updateWeeklyInsights();
-    await renderScreenTimeChart();
     await renderProteinTrendChart();
     await loadSnippet();
 }
@@ -183,10 +175,7 @@ async function setupMobileTabs() {
         panels.forEach((panel) => {
             panel.classList.toggle('mobile-tab-hidden', panel.dataset.tabPanel !== tab);
         });
-        if (tab === 'trends') {
-            renderScreenTimeChart();
-            renderProteinTrendChart();
-        }
+        if (tab === 'trends') renderProteinTrendChart();
         if (persist) setData('mobile_active_tab', tab);
     };
 
@@ -201,25 +190,6 @@ async function setupMobileTabs() {
     }
 
     applyTab(activeTab, false);
-}
-
-async function setupTrendChartTabs() {
-    const tabs = Array.from(document.querySelectorAll('.trend-chart-tab'));
-    if (!tabs.length) return;
-    let active = await getData('trend_chart_active');
-    if (active !== 'protein' && active !== 'screen') active = 'protein';
-    const apply = (name, persist = true) => {
-        tabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.trendChart === name));
-        el('trend-chart-panel-protein')?.classList.toggle('hidden', name !== 'protein');
-        el('trend-chart-panel-screen')?.classList.toggle('hidden', name !== 'screen');
-        if (name === 'protein') renderProteinTrendChart();
-        if (name === 'screen') renderScreenTimeChart();
-        if (persist) setData('trend_chart_active', name);
-    };
-    tabs.forEach((tab) => {
-        tab.onclick = () => apply(tab.dataset.trendChart, true);
-    });
-    apply(active, false);
 }
 
 async function setupLogoSpacing() {
@@ -309,12 +279,6 @@ function setupEventListeners() {
             updateWeeklyInsights();
         };
     });
-    if (el('screen-time-range')) {
-        el('screen-time-range').onchange = async (e) => {
-            await setData('screen_time_range', e.target.value);
-            renderScreenTimeChart();
-        };
-    }
     el('protein-trend-range').onchange = async (e) => {
         await setData('protein_trend_range', e.target.value);
         renderProteinTrendChart();
@@ -323,7 +287,6 @@ function setupEventListeners() {
     el('habit-range').onchange = async (e) => { await setData('habit_range', e.target.value); renderHabitTrackers(); };
     el('protein-order').onchange = async (e) => { await setData('protein_order', e.target.value); renderGraph(); };
     el('habit-order').onchange = async (e) => { await setData('habit_order', e.target.value); renderHabitTrackers(); };
-    el('screen-week-picker').onchange = renderScreenTimeChart;
     el('protein-trend-week-picker').onchange = renderProteinTrendChart;
 
     const submitBtn = el('submit');
@@ -332,14 +295,6 @@ function setupEventListeners() {
             await autosaveProteinEntry(true);
         };
     }
-
-    el('save-screen-time').onclick = async () => {
-        const mins = (parseInt(el('screen-hours').value) || 0) * 60 + (parseInt(el('screen-minutes').value) || 0);
-        const history = (await getData('screentime_history')).filter(h => h.date !== el('date').value);
-        history.push({ date: el('date').value, total_minutes: mins });
-        await setData('screentime_history', history);
-        showToast('Saved'); renderScreenTimeChart(); updateWeeklyInsights();
-    };
 
     el('snippet-week-picker').onchange = loadSnippet;
 
@@ -541,7 +496,7 @@ function setupEventListeners() {
 }
 
 function setupWeekPickerTapSupport() {
-    ['screen-week-picker', 'protein-trend-week-picker', 'snippet-week-picker'].forEach((id) => {
+    ['protein-trend-week-picker', 'snippet-week-picker'].forEach((id) => {
         const input = el(id);
         if (!input) return;
         input.style.cursor = 'pointer';
@@ -652,18 +607,15 @@ async function buildMonthlyCardData() {
     const last30 = Array.from({length: days}, (_, i) => getLocalDateString(addDays(today, -i)));
     const startDate = last30[last30.length - 1];
     const endDate = last30[0];
-    const [pD, hD, sD, lists] = await Promise.all([
+    const [pD, hD, lists] = await Promise.all([
         getData('protein_intake'),
         getData('habit_history'),
-        getData('screentime_history'),
         getHabitLists()
     ]);
     const hiddenSet = new Set(lists.hidden);
     const visibleHabits = lists.habits.filter(h => !hiddenSet.has(h));
     const totalProtein = pD.filter(d => last30.includes(d.date)).reduce((a, b) => a + b.protein_grams, 0);
-    const totalScreenMins = sD.filter(d => last30.includes(d.date)).reduce((a, b) => a + b.total_minutes, 0);
     const avgProtein = totalProtein / days;
-    const avgScreenHours = totalScreenMins / (days * 60);
     let totalCompletions = 0;
     let activeHabits = 0;
     let bestStreak = 0;
@@ -687,7 +639,6 @@ async function buildMonthlyCardData() {
         startDate,
         endDate,
         avgProtein: Math.round(avgProtein),
-        avgScreenHours: Number(avgScreenHours.toFixed(1)),
         totalCompletions,
         completionRate: Math.round(completionRate * 100),
         habitsTracked: visibleHabits.length,
@@ -742,7 +693,6 @@ async function renderMonthlyCardImage(data) {
 
     const rows = [
         ['Avg Protein', `${data.avgProtein}g`],
-        ['Avg Screen Time', `${data.avgScreenHours}h`],
         ['Completion Rate', `${data.completionRate}%`],
         ['Total Completions', `${data.totalCompletions}`],
         ['Habits Tracked', `${data.habitsTracked}`],
@@ -767,7 +717,7 @@ async function renderMonthlyCardImage(data) {
         y += 90;
     });
 
-    const graphTop = 980;
+    const graphTop = y + 20;
     ctx.fillStyle = '#0f172a';
     ctx.font = '700 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif';
     ctx.fillText('Habit Consistency (Last 30 Days)', 120, graphTop);
@@ -826,72 +776,6 @@ function observeChartWidth(id, renderChart) {
         if (width > 0 && width !== previousWidth) renderChart();
         previousWidth = width;
     }).observe(container);
-}
-
-async function renderScreenTimeChart() {
-    const svg = el('screen-time-svg'), 
-          rangeRaw = el('screen-time-range')?.value,
-          weekVal = el('screen-week-picker')?.value,
-          data = await getData('screentime_history');
-    let range = parseInt(rangeRaw, 10);
-    if (!Number.isFinite(range) || range < 2) range = 7;
-    
-    if (!svg) return;
-    svg.innerHTML = '';
-
-    const w = svg.parentElement.clientWidth, h = 180, pL = 40, pB = 30, pT = 20, pR = 20;
-    const cW = w - pL - pR, cH = h - pT - pB;
-    const pts = [];
-
-    const endDate = getWeekEnd(weekVal);
-
-    for (let i = range - 1; i >= 0; i--) {
-        const d = new Date(endDate);
-        d.setDate(d.getDate() - i);
-        const s = getLocalDateString(d), entry = data.find(x => x.date === s);
-        pts.push({ date: s, val: entry ? entry.total_minutes / 60 : 0, label: `${d.getMonth() + 1}/${d.getDate()}` });
-    }
-
-    const maxV = Math.max(...pts.map(p => p.val), 5);
-    const getX = (i) => pL + (i * cW / (range - 1));
-    const getY = (v) => (h - pB) - (v * cH / maxV);
-
-    for (let v = 0; v <= maxV; v += (maxV > 10 ? 4 : 2)) {
-        const y = getY(v);
-        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-        setAttrs(line, { x1: pL, y1: y, x2: w - pR, y2: y, stroke: "var(--border)", "stroke-dasharray": "2,2", opacity: 0.5 });
-        svg.appendChild(line);
-        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        setAttrs(txt, { x: pL - 5, y: y + 3, "text-anchor": "end", "font-size": "10px", fill: "var(--text-muted)" });
-        txt.textContent = `${v}h`; svg.appendChild(txt);
-    }
-
-    pts.forEach((pt, i) => {
-        if (range > 14 && i % Math.ceil(range/7) !== 0 && i !== pts.length - 1) return;
-        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        setAttrs(txt, { x: getX(i), y: h - 10, "text-anchor": "middle", "font-size": "10px", fill: "var(--text-muted)" });
-        txt.textContent = pt.label; svg.appendChild(txt);
-    });
-
-    let pathD = `M ${getX(0)} ${getY(pts[0].val)}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-        const x1 = getX(i), y1 = getY(pts[i].val), x2 = getX(i+1), y2 = getY(pts[i+1].val);
-        const cx = (x1 + x2) / 2;
-        pathD += ` C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
-    }
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    setAttrs(path, { d: pathD, fill: "none", stroke: "var(--primary)", "stroke-width": "2.5" });
-    svg.appendChild(path);
-
-    pts.forEach((pt, i) => {
-        const circ = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        setAttrs(circ, { cx: getX(i), cy: getY(pt.val), r: 4, fill: "var(--primary)" });
-        circ.style.cursor = "pointer";
-        circ.onclick = () => selectDashboardDate(pt.date);
-        const t = document.createElementNS("http://www.w3.org/2000/svg", "title");
-        t.textContent = `${pt.date}: ${pt.val.toFixed(1)}h`; circ.appendChild(t);
-        svg.appendChild(circ);
-    });
 }
 
 async function renderProteinTrendChart() {
@@ -977,10 +861,9 @@ async function updateWeeklyInsights() {
     const shortDate = selectedDate.split('-').length === 3 ? `${selectedDate.split('-')[1]}/${selectedDate.split('-')[2]}` : selectedDate;
     const isToday = selectedDate === getLocalDateString();
     el('performance-title').textContent = label;
-    const [pD, hD, sD, lists, icons] = await Promise.all([
+    const [pD, hD, lists, icons] = await Promise.all([
         getData('protein_intake'),
         getData('habit_history'),
-        getData('screentime_history'),
         getHabitLists(),
         getHabitIcons()
     ]);
@@ -988,9 +871,7 @@ async function updateWeeklyInsights() {
     const hiddenSet = new Set(lists.hidden);
     const hL = lists.habits.filter(h => !hiddenSet.has(h));
     const avgP = pD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.protein_grams, 0) / days;
-    const avgS = sD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.total_minutes, 0) / (days * 60);
     updateStatCard(cont, existingCards, "Avg Protein", `${Math.round(avgP)}g`);
-    updateStatCard(cont, existingCards, "Avg Screen", `${avgS.toFixed(1)}h`);
     for (const h of hL) {
         const done = hD.filter(d => d.habit_name === h && dates.includes(d.date) && d.performed).length;
         const doneForSelectedDate = !!hD.find(d => d.habit_name === h && d.date === selectedDate && d.performed);
@@ -1418,9 +1299,6 @@ async function loadDailySelections(date) {
         selectedFoods = {};
     }
     renderSelectedFoods();
-    const s = (await getData('screentime_history')).find(x => x.date === date);
-    el('screen-hours').value = s ? Math.floor(s.total_minutes / 60) : '';
-    el('screen-minutes').value = s ? s.total_minutes % 60 : '';
 }
 
 function showHabitGrid(name) {
