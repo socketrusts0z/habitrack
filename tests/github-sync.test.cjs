@@ -59,11 +59,12 @@ function app({ privateRepo = true, failure, userFailure, repoFailure, persistent
 (async()=>{
     const a=app();
     const writes=()=>a.calls.filter(c=>c.url.endsWith('/git/trees')).map(c=>JSON.parse(c.options.body).tree);
+    a.storage.set('mood_history', JSON.stringify({'2026-11-17':{level:2,note:'private check-in'}}));
     a.storage.set('protein_intake', JSON.stringify([{date:'2026-10-05',protein_grams:120}]));
     await a.run();
     assert.deepEqual(writes()[0].map(e=>e.path).sort(), ['habitrack/index.json','habitrack/logs/2026-10.json','habitrack/logs/2026-11.json','habitrack/settings.json']);
     assert.match(writes()[0].find(e=>e.path.includes('2026-11')).content,/睡眠/);
-    assert.ok(!JSON.stringify(writes()).includes('secret'));
+    assert.doesNotMatch(JSON.stringify(writes()), /secret|mood_history|private check-in/);
     assert.equal(a.storage.get('habitrack_sync_token'),undefined);
     assert.equal(a.elements['github-sync-link'].hidden,false);
     assert.equal(a.elements['github-sync-status'].dataset.state,'success');

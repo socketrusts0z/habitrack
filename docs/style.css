@@ -604,3 +604,68 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
     .logo-spacing-panel button { grid-column: 2; min-height: 34px; padding: 5px 12px; }
     .logo-spacing-settings summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 }
+
+.mood-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.mood-heading .section-title { margin: 0; }
+#mood-check-in-date, .mood-status, .mood-day-tag { color: var(--text-muted); font-size: 0.8125rem; }
+.mood-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.mood-options button, .mood-day, .mood-month-nav button {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--subtle-bg);
+    color: var(--text-main);
+    font: inherit;
+    cursor: pointer;
+}
+.mood-options button {
+    display: grid;
+    place-items: center;
+    gap: 2px;
+    min-height: 54px;
+    padding: 6px 2px;
+    font-size: 0.75rem;
+    font-weight: 650;
+    line-height: 1.15;
+}
+.mood-options button span:first-child { font-size: 1.5rem; }
+.mood-options button[aria-pressed="true"], .mood-day[aria-pressed="true"] {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+}
+.mood-options button[aria-pressed="true"] { background: var(--surface); }
+.mood-options button:disabled, .mood-month-nav button:disabled { opacity: 0.5; cursor: default; }
+.mood-status { margin: 8px 0 0; }
+.mood-status:empty { display: none; }
+.mood-details { margin-top: 10px; }
+.mood-details summary { color: var(--primary); font-size: 0.875rem; font-weight: 650; cursor: pointer; }
+#mood-form { display: grid; gap: 6px; max-width: 32rem; margin-top: 10px; }
+#mood-form label { font-size: 0.875rem; font-weight: 650; }
+#mood-form label span { color: var(--text-muted); font-weight: 400; }
+#mood-form textarea { resize: vertical; font-family: inherit; }
+.mood-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 4px; }
+.mood-remove { border: 0; background: transparent; color: var(--danger); font: inherit; font-size: 0.8125rem; cursor: pointer; padding: 6px 0; }
+.mood-month-nav { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; }
+.mood-month-nav button { width: 34px; height: 34px; font-size: 1.25rem; line-height: 1; }
+#mood-month { min-width: 8em; text-align: center; }
+.mood-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; max-width: 26rem; }
+#mood-weekdays { margin-bottom: 5px; color: var(--text-muted); font-size: 0.75rem; text-align: center; }
+.mood-day { aspect-ratio: 1; display: grid; place-content: center; justify-items: center; gap: 2px; padding: 0; font-size: 0.6875rem; line-height: 1; }
+.mood-day span + span { font-size: 1rem; }
+.mood-day[aria-current="date"] > span:first-child { font-weight: 800; text-decoration: underline; }
+.mood-legend { display: flex; gap: 5px; margin: 9px 0 0; }
+.mood-legend span { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 5px; font-size: 0.82rem; }
+:is(.mood-day, .mood-legend span)[data-level="1"] { background: #f6d2d8; color: #3d1524; }
+:is(.mood-day, .mood-legend span)[data-level="2"] { background: #f4dec6; color: #432814; }
+:is(.mood-day, .mood-legend span)[data-level="3"] { background: #f5ecb7; color: #423814; }
+:is(.mood-day, .mood-legend span)[data-level="4"] { background: #c7e7d8; color: #12392b; }
+:is(.mood-day, .mood-legend span)[data-level="5"] { background: #9bd7c3; color: #10382c; }
+.mood-readout { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 0.875rem; }
+.mood-readout p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.mood-day-note { white-space: pre-wrap; }
