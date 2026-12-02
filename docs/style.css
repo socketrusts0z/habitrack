@@ -645,6 +645,7 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
 .mood-legacy-slot .mood-cycle { display: flex; min-height: 34px; padding: 4px 8px; }
 .mood-legacy-slot .mood-slot-emoji { font-size: 1rem; }
 .mood-details-button { border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 0.75rem; font-weight: 650; cursor: pointer; min-height: 38px; padding: 4px; }
+.mood-composite { margin: 8px 0 0; font-size: 0.875rem; font-weight: 650; }
 .mood-status { margin: 8px 0 0; }
 .mood-status:empty { display: none; }
 .mood-details { margin-top: 10px; }
