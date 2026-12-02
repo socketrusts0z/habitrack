@@ -664,14 +664,15 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
 .mood-quarter-grid { position: absolute; inset: 1px; display: grid; grid-template: repeat(2, 1fr) / repeat(2, 1fr); gap: 1px; border-radius: 6px; overflow: hidden; }
 .mood-quarter-cell { background: var(--lvl-0); }
 .mood-day-split > span:first-child { position: relative; z-index: 1; padding: 2px 3px; border-radius: 4px; background: var(--card-bg); }
+.mood-date-badge { box-shadow: 0 0 0 1px var(--card-bg); }
 .mood-day[aria-current="date"] > span:first-child { font-weight: 800; text-decoration: underline; }
 .mood-legend { display: flex; gap: 5px; margin: 9px 0 0; }
 .mood-legend span { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 5px; font-size: 0.82rem; }
-:is(.mood-day, .mood-legend span, .mood-quarter-cell)[data-level="1"] { background: #f6d2d8; color: #3d1524; }
-:is(.mood-day, .mood-legend span, .mood-quarter-cell)[data-level="2"] { background: #f4dec6; color: #432814; }
-:is(.mood-day, .mood-legend span, .mood-quarter-cell)[data-level="3"] { background: #f5ecb7; color: #423814; }
-:is(.mood-day, .mood-legend span, .mood-quarter-cell)[data-level="4"] { background: #c7e7d8; color: #12392b; }
-:is(.mood-day, .mood-legend span, .mood-quarter-cell)[data-level="5"] { background: #9bd7c3; color: #10382c; }
+:is(.mood-day, .mood-legend span, .mood-quarter-cell, .mood-date-badge)[data-level="1"] { background: #f6d2d8; color: #3d1524; }
+:is(.mood-day, .mood-legend span, .mood-quarter-cell, .mood-date-badge)[data-level="2"] { background: #f4dec6; color: #432814; }
+:is(.mood-day, .mood-legend span, .mood-quarter-cell, .mood-date-badge)[data-level="3"] { background: #f5ecb7; color: #423814; }
+:is(.mood-day, .mood-legend span, .mood-quarter-cell, .mood-date-badge)[data-level="4"] { background: #c7e7d8; color: #12392b; }
+:is(.mood-day, .mood-legend span, .mood-quarter-cell, .mood-date-badge)[data-level="5"] { background: #9bd7c3; color: #10382c; }
 .mood-readout { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; font-size: 0.875rem; }
 .mood-readout p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .mood-day-note { white-space: pre-wrap; }
@@ -679,3 +680,4 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
 .mood-day-quarters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: 8px; }
 .mood-day-quarters:not(:empty) { margin-top: 8px; }
 .mood-day-quarters > div { padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--subtle-bg); }
+.mood-quarter-missing { color: var(--text-muted); font-size: 0.8125rem; }

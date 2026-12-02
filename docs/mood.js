@@ -18,6 +18,13 @@ function moodCheckIn(day, period) {
     return MOOD_OPTIONS.has(entry?.level) ? entry : null;
 }
 
+function moodQuarterEntries(day) {
+    return Array.from(MOOD_QUARTERS, ([period, quarter]) => ({
+        label: quarter.label,
+        entry: moodCheckIn(day, period)
+    }));
+}
+
 function updateMoodDay(day, period, entry) {
     const { quarters: existingQuarters, ...existingDaily } = day ?? {};
     const daily = period === 'day' ? entry : moodCheckIn(existingDaily, 'day');
@@ -83,25 +90,32 @@ async function setupMoodTracking() {
         const day = history[selectedDay];
         const entry = moodCheckIn(day, 'day');
         const quarters = el('mood-day-quarters');
+        const quarterEntries = moodQuarterEntries(day);
+        const hasQuarters = quarterEntries.some(quarter => quarter.entry);
         quarters.replaceChildren();
-        for (const [period, quarter] of MOOD_QUARTERS) {
-            const periodEntry = moodCheckIn(day, period);
-            if (!periodEntry) continue;
-            const row = document.createElement('div');
-            const label = document.createElement('strong');
-            label.textContent = `${quarter.label} · ${moodLabel(periodEntry)}`;
-            row.append(label);
-            for (const [className, value] of [['mood-day-tag', periodEntry.tag], ['mood-day-note', periodEntry.note]]) {
-                if (!value) continue;
-                const field = document.createElement('p');
-                field.className = className;
-                field.textContent = value;
-                row.append(field);
+        if (hasQuarters) {
+            for (const quarter of quarterEntries) {
+                const row = document.createElement('div');
+                const label = document.createElement('strong');
+                const value = document.createElement('p');
+                label.textContent = quarter.label;
+                value.textContent = quarter.entry ? moodLabel(quarter.entry) : 'Not logged';
+                if (!quarter.entry) value.className = 'mood-quarter-missing';
+                row.append(label, value);
+                for (const [className, text] of [['mood-day-tag', quarter.entry?.tag], ['mood-day-note', quarter.entry?.note]]) {
+                    if (!text) continue;
+                    const field = document.createElement('p');
+                    field.className = className;
+                    field.textContent = text;
+                    row.append(field);
+                }
+                quarters.append(row);
             }
-            quarters.append(row);
         }
         const date = dateFormat.format(localDate(selectedDay));
-        el('mood-day-title').textContent = quarters.childElementCount && !entry ? date : `${date} · ${moodLabel(entry)}`;
+        const title = el('mood-day-title');
+        if (hasQuarters) title.textContent = entry ? `${date} · Whole day: ${moodLabel(entry)}` : date;
+        else title.textContent = `${date} · ${moodLabel(entry)}`;
         for (const [id, value] of [['mood-day-tag', entry?.tag], ['mood-day-note', entry?.note]]) {
             const field = el(id);
             field.textContent = value ?? '';
@@ -128,10 +142,7 @@ async function setupMoodTracking() {
             const day = getLocalDateString(date);
             const record = history[day];
             const entry = moodCheckIn(record, 'day');
-            const quarterEntries = Array.from(MOOD_QUARTERS, ([period, quarter]) => ({
-                label: quarter.label,
-                entry: moodCheckIn(record, period)
-            }));
+            const quarterEntries = moodQuarterEntries(record);
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'mood-day';
@@ -142,10 +153,14 @@ async function setupMoodTracking() {
             button.append(numeral);
             const loggedQuarters = quarterEntries.filter(quarter => quarter.entry);
             const labels = [];
-            if (entry) labels.push(moodLabel(entry));
+            if (entry) labels.push(loggedQuarters.length ? `Whole day: ${moodLabel(entry)}` : moodLabel(entry));
             if (loggedQuarters.length) {
                 hasQuarters = true;
                 button.classList.add('mood-day-split');
+                if (entry) {
+                    numeral.classList.add('mood-date-badge');
+                    numeral.dataset.level = entry.level;
+                }
                 const split = document.createElement('span');
                 split.className = 'mood-quarter-grid';
                 split.setAttribute('aria-hidden', 'true');

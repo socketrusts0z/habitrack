@@ -39,3 +39,14 @@ test('removing the last quarter restores the original whole-day record shape', (
     const restored = updateMoodDay(day, 'morning', null);
     assert.deepEqual({ ...restored }, daily);
 });
+
+test('all four quarters can be logged as distinct entries without creating a daily score', () => {
+    const periods = ['overnight', 'morning', 'afternoon', 'evening'];
+    let day;
+    for (const [index, period] of periods.entries()) {
+        day = updateMoodDay(day, period, { level: index + 1, tag: '', note: period });
+    }
+    assert.equal(moodCheckIn(day, 'day'), null);
+    assert.deepEqual(periods.map(period => moodCheckIn(day, period).level), [1, 2, 3, 4]);
+    assert.deepEqual(periods.map(period => moodCheckIn(day, period).note), periods);
+});
