@@ -1,12 +1,12 @@
 const CACHE_PREFIX = "habit-tracker-";
-const CACHE_NAME = CACHE_PREFIX + "v24";
+const CACHE_NAME = CACHE_PREFIX + "v25";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./style.css?v=23",
+  "./style.css?v=25",
   "./script.js?v=23",
-  "./mood.js?v=23",
+  "./mood.js?v=25",
   "./github-sync.js?v=22",
   "./icon-192.png",
   "./icon-512.png",

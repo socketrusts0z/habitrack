@@ -1,0 +1,41 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const vm = require('node:vm');
+
+const context = vm.createContext({});
+vm.runInContext(readFileSync(join(__dirname, '../docs/mood.js'), 'utf8'), context);
+const updateMoodDay = vm.runInContext('updateMoodDay', context);
+const moodCheckIn = vm.runInContext('moodCheckIn', context);
+
+test('quarter check-ins coexist with a legacy whole-day mood and can be removed independently', () => {
+    const daily = { level: 4, tag: 'Social', note: 'Met a friend' };
+    const morning = { level: 2, tag: 'Sleep', note: 'Woke early' };
+    const evening = { level: 5, tag: '', note: '' };
+
+    let day = updateMoodDay(daily, 'morning', morning);
+    day = updateMoodDay(day, 'evening', evening);
+
+    assert.equal(moodCheckIn(day, 'day').note, daily.note);
+    assert.equal(moodCheckIn(day, 'morning'), morning);
+    assert.equal(moodCheckIn(day, 'evening'), evening);
+    assert.equal(moodCheckIn(day, 'afternoon'), null);
+    assert.equal(daily.quarters, undefined);
+
+    day = updateMoodDay(day, 'day', null);
+    assert.equal(moodCheckIn(day, 'day'), null);
+    assert.equal(moodCheckIn(day, 'evening'), evening);
+
+    day = updateMoodDay(day, 'morning', null);
+    assert.equal(moodCheckIn(day, 'morning'), null);
+    assert.equal(updateMoodDay(day, 'evening', null), null);
+});
+
+test('removing the last quarter restores the original whole-day record shape', () => {
+    const daily = { level: 3, tag: 'Work', note: '' };
+    const quarter = { level: 5, tag: 'Exercise', note: 'Long walk' };
+    const day = updateMoodDay(updateMoodDay(undefined, 'morning', quarter), 'day', daily);
+    const restored = updateMoodDay(day, 'morning', null);
+    assert.deepEqual({ ...restored }, daily);
+});

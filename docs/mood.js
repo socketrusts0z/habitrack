@@ -6,10 +6,35 @@ const MOOD_OPTIONS = new Map([
     [5, { emoji: '😄', label: 'Great' }]
 ]);
 
+const MOOD_QUARTERS = new Map([
+    ['overnight', { label: 'Overnight', hours: '12–6 am' }],
+    ['morning', { label: 'Morning', hours: '6 am–noon' }],
+    ['afternoon', { label: 'Afternoon', hours: 'noon–6 pm' }],
+    ['evening', { label: 'Evening', hours: '6 pm–midnight' }]
+]);
+
+function moodCheckIn(day, period) {
+    const entry = period === 'day' ? day : day?.quarters?.[period];
+    return MOOD_OPTIONS.has(entry?.level) ? entry : null;
+}
+
+function updateMoodDay(day, period, entry) {
+    const { quarters: existingQuarters, ...existingDaily } = day ?? {};
+    const daily = period === 'day' ? entry : moodCheckIn(existingDaily, 'day');
+    const quarters = { ...existingQuarters };
+
+    if (period !== 'day') {
+        if (entry) quarters[period] = entry;
+        else delete quarters[period];
+    }
+    return Object.keys(quarters).length ? { ...daily, quarters } : daily;
+}
+
 async function setupMoodTracking() {
     const storageKey = 'mood_history';
     const dateInput = el('date');
     const options = el('mood-options');
+    const periodInput = el('mood-period');
     const calendar = el('mood-calendar');
     const details = el('mood-details');
     const status = el('mood-status');
@@ -39,8 +64,9 @@ async function setupMoodTracking() {
 
     const renderCheckIn = (message = '') => {
         const day = dateInput.value;
-        const entry = history[day];
+        const entry = moodCheckIn(history[day], periodInput.value);
         const future = day > getLocalDateString();
+        periodInput.disabled = future;
         el('mood-check-in-date').textContent = formatDateShort(day);
         for (const button of options.children) {
             button.disabled = future;
@@ -54,8 +80,28 @@ async function setupMoodTracking() {
     };
 
     const renderReadout = () => {
-        const entry = history[selectedDay];
-        el('mood-day-title').textContent = `${dateFormat.format(localDate(selectedDay))} · ${moodLabel(entry)}`;
+        const day = history[selectedDay];
+        const entry = moodCheckIn(day, 'day');
+        const quarters = el('mood-day-quarters');
+        quarters.replaceChildren();
+        for (const [period, quarter] of MOOD_QUARTERS) {
+            const periodEntry = moodCheckIn(day, period);
+            if (!periodEntry) continue;
+            const row = document.createElement('div');
+            const label = document.createElement('strong');
+            label.textContent = `${quarter.label} · ${moodLabel(periodEntry)}`;
+            row.append(label);
+            for (const [className, value] of [['mood-day-tag', periodEntry.tag], ['mood-day-note', periodEntry.note]]) {
+                if (!value) continue;
+                const field = document.createElement('p');
+                field.className = className;
+                field.textContent = value;
+                row.append(field);
+            }
+            quarters.append(row);
+        }
+        const date = dateFormat.format(localDate(selectedDay));
+        el('mood-day-title').textContent = quarters.childElementCount && !entry ? date : `${date} · ${moodLabel(entry)}`;
         for (const [id, value] of [['mood-day-tag', entry?.tag], ['mood-day-note', entry?.note]]) {
             const field = el(id);
             field.textContent = value ?? '';
@@ -75,30 +121,53 @@ async function setupMoodTracking() {
         el('mood-month').textContent = monthFormat.format(displayedMonth);
         nextMonth.disabled = displayedMonth >= monthStart(new Date());
         calendar.replaceChildren();
+        let hasQuarters = false;
         for (let index = 0; index < offset; index++) calendar.append(document.createElement('span'));
         for (let number = 1; number <= lastDay; number++) {
             const date = new Date(year, month, number);
             const day = getLocalDateString(date);
-            const entry = history[day];
-            const mood = MOOD_OPTIONS.get(entry?.level);
+            const record = history[day];
+            const entry = moodCheckIn(record, 'day');
+            const quarterEntries = Array.from(MOOD_QUARTERS, ([period, quarter]) => ({
+                label: quarter.label,
+                entry: moodCheckIn(record, period)
+            }));
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'mood-day';
             button.dataset.date = day;
-            button.setAttribute('aria-label', `${dateFormat.format(date)}, ${mood?.label ?? 'No check-in'}`);
             if (day === today) button.setAttribute('aria-current', 'date');
             const numeral = document.createElement('span');
             numeral.textContent = number;
             button.append(numeral);
-            if (mood) {
+            const loggedQuarters = quarterEntries.filter(quarter => quarter.entry);
+            const labels = [];
+            if (entry) labels.push(moodLabel(entry));
+            if (loggedQuarters.length) {
+                hasQuarters = true;
+                button.classList.add('mood-day-split');
+                const split = document.createElement('span');
+                split.className = 'mood-quarter-grid';
+                split.setAttribute('aria-hidden', 'true');
+                for (const quarter of quarterEntries) {
+                    const cell = document.createElement('span');
+                    cell.className = 'mood-quarter-cell';
+                    if (quarter.entry) cell.dataset.level = quarter.entry.level;
+                    split.append(cell);
+                }
+                button.append(split);
+                for (const quarter of loggedQuarters) labels.push(`${quarter.label}: ${moodLabel(quarter.entry)}`);
+            } else if (entry) {
                 button.dataset.level = entry.level;
                 const emoji = document.createElement('span');
-                emoji.textContent = mood.emoji;
+                emoji.textContent = MOOD_OPTIONS.get(entry.level).emoji;
                 emoji.setAttribute('aria-hidden', 'true');
                 button.append(emoji);
             }
+            button.setAttribute('aria-label', `${dateFormat.format(date)}, ${labels.join(', ') || 'No check-in'}`);
             calendar.append(button);
         }
+        el('mood-quarter-legend').classList.toggle('hidden', !hasQuarters);
         renderReadout();
     };
 
@@ -113,20 +182,32 @@ async function setupMoodTracking() {
 
     const saveMood = (level, message) => {
         const day = dateInput.value;
+        const period = periodInput.value;
         if (!day || day > getLocalDateString()) return;
-        const entry = { level, tag: tag.value.trim(), note: note.value.trim() };
+        const entry = level === null ? null : { level, tag: tag.value.trim(), note: note.value.trim() };
         // Queue writes so quick taps preserve the final choice and edits on other dates.
         pending = pending.then(async () => {
             history = await readHistory();
-            if (level === null) delete history[day];
-            else history[day] = entry;
+            const updated = updateMoodDay(history[day], period, entry);
+            if (updated) history[day] = updated;
+            else delete history[day];
             await setData(storageKey, history);
-            if (day === dateInput.value) renderCheckIn(message);
+            if (day === dateInput.value && period === periodInput.value) renderCheckIn(message);
             renderCalendar();
         }).catch(() => { status.textContent = 'Unable to save this check-in.'; });
     };
 
     history = await readHistory();
+    for (const [period, quarter] of MOOD_QUARTERS) {
+        const option = document.createElement('option');
+        option.value = period;
+        option.textContent = `${quarter.label} · ${quarter.hours}`;
+        periodInput.append(option);
+    }
+    periodInput.onchange = () => {
+        details.open = false;
+        renderCheckIn();
+    };
     for (const [level, mood] of MOOD_OPTIONS) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -137,7 +218,10 @@ async function setupMoodTracking() {
         const label = document.createElement('span');
         label.textContent = mood.label;
         button.append(emoji, label);
-        button.onclick = () => saveMood(level, `${mood.label} logged.`);
+        button.onclick = () => {
+            const quarter = MOOD_QUARTERS.get(periodInput.value);
+            saveMood(level, quarter ? `${mood.label} logged for ${quarter.label.toLowerCase()}.` : `${mood.label} logged.`);
+        };
         options.append(button);
 
         const legend = document.createElement('span');
@@ -167,7 +251,7 @@ async function setupMoodTracking() {
     nextMonth.onclick = () => moveMonth(1);
     el('mood-form').onsubmit = event => {
         event.preventDefault();
-        const level = history[dateInput.value]?.level;
+        const level = moodCheckIn(history[dateInput.value], periodInput.value)?.level;
         if (MOOD_OPTIONS.has(level)) saveMood(level, 'Details saved.');
     };
     el('mood-remove').onclick = () => {
