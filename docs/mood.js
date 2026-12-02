@@ -29,6 +29,17 @@ function moodQuarterEntries(day) {
     }));
 }
 
+function compositeMood(quarters) {
+    const levels = quarters.flatMap(({ entry }) => entry ? [entry.level] : []);
+    if (!levels.length) return null;
+    const average = levels.reduce((total, level) => total + level, 0) / levels.length;
+    return {
+        level: Math.round(average),
+        count: levels.length,
+        complete: levels.length === MOOD_QUARTERS.size
+    };
+}
+
 function updateMoodDay(day, period, entry) {
     const { quarters: existingQuarters, ...existingDaily } = day ?? {};
     const daily = period === 'day' ? entry : moodCheckIn(existingDaily, 'day');
@@ -74,7 +85,11 @@ async function setupMoodTracking() {
         return mood ? `${mood.emoji} ${mood.label}` : 'No check-in';
     };
 
-    const periodLabel = period => MOOD_QUARTERS.get(period)?.label ?? 'Whole day';
+    const compositeLabel = composite => composite.complete
+        ? `Whole day · ${moodLabel(composite)}`
+        : `Day so far · ${moodLabel(composite)} · ${composite.count} of ${MOOD_QUARTERS.size} quarters`;
+
+    const periodLabel = period => MOOD_QUARTERS.get(period)?.label ?? 'Earlier whole-day entry';
 
     const renderCheckIn = (message = '') => {
         const day = dateInput.value;
@@ -91,6 +106,10 @@ async function setupMoodTracking() {
             slot.edit.classList.toggle('hidden', !entry || future);
             if (period === 'day') slot.container.classList.toggle('hidden', !entry);
         }
+        const composite = compositeMood(moodQuarterEntries(history[day]));
+        const summary = el('mood-composite');
+        summary.textContent = composite ? compositeLabel(composite) : '';
+        summary.classList.toggle('hidden', !composite);
         status.textContent = message || (future ? 'Choose today or an earlier date.' : '');
     };
 
@@ -116,9 +135,9 @@ async function setupMoodTracking() {
         const entry = moodCheckIn(day, 'day');
         const quarters = el('mood-day-quarters');
         const quarterEntries = moodQuarterEntries(day);
-        const hasQuarters = quarterEntries.some(quarter => quarter.entry);
+        const composite = compositeMood(quarterEntries);
         quarters.replaceChildren();
-        if (hasQuarters) {
+        if (composite) {
             for (const quarter of quarterEntries) {
                 const row = document.createElement('div');
                 const label = document.createElement('strong');
@@ -138,9 +157,10 @@ async function setupMoodTracking() {
             }
         }
         const date = dateFormat.format(localDate(selectedDay));
-        const title = el('mood-day-title');
-        if (hasQuarters) title.textContent = entry ? `${date} · Whole day: ${moodLabel(entry)}` : date;
-        else title.textContent = `${date} · ${moodLabel(entry)}`;
+        el('mood-day-title').textContent = `${date} · ${composite ? compositeLabel(composite) : moodLabel(entry)}`;
+        const legacy = el('mood-day-legacy');
+        legacy.textContent = composite && entry ? `Earlier whole-day entry · ${moodLabel(entry)}` : '';
+        legacy.classList.toggle('hidden', !legacy.textContent);
         for (const [id, value] of [['mood-day-tag', entry?.tag], ['mood-day-note', entry?.note]]) {
             const field = el(id);
             field.textContent = value ?? '';
@@ -176,15 +196,15 @@ async function setupMoodTracking() {
             const numeral = document.createElement('span');
             numeral.textContent = number;
             button.append(numeral);
-            const loggedQuarters = quarterEntries.filter(quarter => quarter.entry);
+            const composite = compositeMood(quarterEntries);
             const labels = [];
-            if (entry) labels.push(loggedQuarters.length ? `Whole day: ${moodLabel(entry)}` : moodLabel(entry));
-            if (loggedQuarters.length) {
+            if (composite) {
+                labels.push(compositeLabel(composite));
                 hasQuarters = true;
                 button.classList.add('mood-day-split');
-                if (entry) {
+                if (composite.complete) {
                     numeral.classList.add('mood-date-badge');
-                    numeral.dataset.level = entry.level;
+                    numeral.dataset.level = composite.level;
                 }
                 const split = document.createElement('span');
                 split.className = 'mood-quarter-grid';
@@ -196,8 +216,11 @@ async function setupMoodTracking() {
                     split.append(cell);
                 }
                 button.append(split);
-                for (const quarter of loggedQuarters) labels.push(`${quarter.label}: ${moodLabel(quarter.entry)}`);
+                for (const quarter of quarterEntries) {
+                    if (quarter.entry) labels.push(`${quarter.label}: ${moodLabel(quarter.entry)}`);
+                }
             } else if (entry) {
+                labels.push(moodLabel(entry));
                 button.dataset.level = entry.level;
                 const emoji = document.createElement('span');
                 emoji.textContent = MOOD_OPTIONS.get(entry.level).emoji;
@@ -275,7 +298,7 @@ async function setupMoodTracking() {
 
     history = await readHistory();
     for (const [period, quarter] of MOOD_QUARTERS) options.append(createSlot(period, quarter.label, quarter.hours));
-    const legacy = createSlot('day', 'Whole day');
+    const legacy = createSlot('day', periodLabel('day'));
     legacy.classList.add('mood-legacy-slot');
     options.after(legacy);
     for (const [level, mood] of MOOD_OPTIONS) {

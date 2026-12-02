@@ -60,3 +60,21 @@ test('a first tap starts at Okay and repeated taps cycle through the five moods'
     });
     assert.deepEqual(sequence, [3, 4, 5, 1, 2, 3]);
 });
+
+test('whole-day mood averages logged quarters and marks incomplete days as provisional', () => {
+    const summary = vm.runInContext('(day) => compositeMood(moodQuarterEntries(day))', context);
+    const historical = { level: 1, tag: '', note: 'Manual check-in' };
+    assert.equal(summary(historical), null);
+
+    let day = updateMoodDay(historical, 'morning', { level: 5 });
+    day = updateMoodDay(day, 'evening', { level: 1 });
+    assert.deepEqual({ ...summary(day) }, { level: 3, count: 2, complete: false });
+
+    day = updateMoodDay(day, 'overnight', { level: 5 });
+    day = updateMoodDay(day, 'afternoon', { level: 4 });
+    assert.deepEqual({ ...summary(day) }, { level: 4, count: 4, complete: true });
+    assert.equal(moodCheckIn(day, 'day').level, 1);
+
+    day = updateMoodDay(day, 'evening', null);
+    assert.deepEqual({ ...summary(day) }, { level: 5, count: 3, complete: false });
+});
