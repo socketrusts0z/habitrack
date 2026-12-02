@@ -11,7 +11,7 @@ Open **Data → GitHub sync → Connection settings** in the app.
 
 ## GitHub format
 
-`habitrack/index.json` contains schema version 2, the last changed snapshot timestamp, the local timezone, and a mapping from file paths to Git blob SHAs. `habitrack/settings.json` contains habit definitions and preferences, food definitions, and weekly snippets. `habitrack/logs/YYYY-MM.json` contains the dated habit, protein, and screen-time records for each month. Edited or removed records update their original month, and deleting a month's last record removes the month file in the current commit. Past Git commits can still contain removed records.
+`habitrack/index.json` contains schema version 2, the last changed snapshot timestamp, the local timezone, and a mapping from file paths to Git blob SHAs. `habitrack/settings.json` contains habit definitions and preferences, food definitions, and weekly snippets. `habitrack/logs/YYYY-MM.json` contains the dated habit and protein records for each month. Edited or removed records update their original month, and deleting a month's last record removes the month file in the current commit. Past Git commits can still contain removed records, including old screen-time logs. Local Export backups can still contain those logs.
 
 The index and changed files publish together in one non-forced commit. No data change means no commit. Readers should pin the commit or validate each file against the index. The legacy `latest.json` remains available after migration. Readers can use it when the index is absent. After migrating, reload any other open HabiTrack tabs before syncing again.
 

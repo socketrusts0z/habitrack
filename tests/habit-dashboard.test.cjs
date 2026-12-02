@@ -29,7 +29,6 @@ for (const build of ['docs', 'pwa']) {
             updateWeeklyInsights: async () => renders.push(['summary', ...storedHabits]),
             showToast() {},
             refreshDashboard() {},
-            renderScreenTimeChart() {},
             renderProteinTrendChart() {},
             loadSnippet() {}
         });
@@ -57,15 +56,20 @@ for (const build of ['docs', 'pwa']) {
         assert.equal(renders.length, 4);
     });
 
-    test(`${build}: week pickers use the ISO week year and end on Sunday`, () => {
+    test(`${build}: week pickers use the ISO week year`, () => {
         const context = vm.createContext({ document: { addEventListener() {} } });
         vm.runInContext(source, context);
         const dates = vm.runInContext(`[
             getWeekValue(new Date(2021, 0, 1)),
-            getWeekValue(new Date(2018, 11, 31)),
-            getLocalDateString(getWeekEnd('2020-W53')),
-            getLocalDateString(getWeekEnd('2017-W01'))
+            getWeekValue(new Date(2018, 11, 31))
         ]`, context);
-        assert.deepEqual(Array.from(dates), ['2020-W53', '2019-W01', '2021-01-03', '2017-01-08']);
+        assert.deepEqual(Array.from(dates), ['2020-W53', '2019-W01']);
+        if (build === 'docs') {
+            const ends = vm.runInContext(`[
+                getLocalDateString(getWeekEnd('2020-W53')),
+                getLocalDateString(getWeekEnd('2017-W01'))
+            ]`, context);
+            assert.deepEqual(Array.from(ends), ['2021-01-03', '2017-01-08']);
+        }
     });
 }
