@@ -134,6 +134,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (el('protein-trend-range')) el('protein-trend-range').value = proteinTrendRange;
     await refreshDashboard();
     setupEventListeners();
+    await setupMoodTracking();
     await setupRecipes();
     setupWeekPickerTapSupport();
     await setupMobileTabs();
