@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=26">
+    <link rel="stylesheet" href="style.css?v=27">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -100,16 +100,14 @@
                     <h2 id="mood-check-in-title" class="section-title">Mood check-in</h2>
                     <span id="mood-check-in-date"></span>
                 </div>
-                <label class="mood-period">
-                    Check-in time
-                    <select id="mood-period" class="search-bar">
-                        <option value="day">Whole day</option>
-                    </select>
-                </label>
-                <div id="mood-options" class="mood-options" role="group" aria-label="Choose a mood"></div>
+                <p class="mood-instruction">Tap a quarter to cycle its mood.</p>
+                <div id="mood-options" class="mood-options" role="group" aria-label="Moods by time of day"></div>
                 <p id="mood-status" class="mood-status" role="status"></p>
-                <details id="mood-details" class="mood-details hidden">
-                    <summary id="mood-details-label">Add tag or note</summary>
+                <div id="mood-details" class="mood-details hidden">
+                    <div class="mood-details-heading">
+                        <h3 id="mood-details-label" tabindex="-1"></h3>
+                        <button id="mood-details-close" class="mood-details-button" type="button">Close</button>
+                    </div>
                     <form id="mood-form">
                         <label for="mood-tag">Tag <span>(optional)</span></label>
                         <input type="text" id="mood-tag" list="mood-tags" maxlength="32" placeholder="e.g. Sleep">
@@ -126,7 +124,7 @@
                             <button id="mood-remove" class="mood-remove" type="button">Remove check-in</button>
                         </div>
                     </form>
-                </details>
+                </div>
             </section>
 
             <section class="card mobile-tab-section" data-tab-panel="trends" aria-labelledby="mood-trends-title">
@@ -344,7 +342,7 @@
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
 <script src="script.js?v=23"></script>
-<script src="mood.js?v=26"></script>
+<script src="mood.js?v=27"></script>
 <script src="github-sync.js?v=22"></script>
 <script>
 if ("serviceWorker" in navigator) {

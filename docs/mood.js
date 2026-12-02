@@ -18,6 +18,10 @@ function moodCheckIn(day, period) {
     return MOOD_OPTIONS.has(entry?.level) ? entry : null;
 }
 
+function nextMoodLevel(level) {
+    return MOOD_OPTIONS.has(level) ? level % MOOD_OPTIONS.size + 1 : 3;
+}
+
 function moodQuarterEntries(day) {
     return Array.from(MOOD_QUARTERS, ([period, quarter]) => ({
         label: quarter.label,
@@ -41,7 +45,7 @@ async function setupMoodTracking() {
     const storageKey = 'mood_history';
     const dateInput = el('date');
     const options = el('mood-options');
-    const periodInput = el('mood-period');
+    const slots = new Map();
     const calendar = el('mood-calendar');
     const details = el('mood-details');
     const status = el('mood-status');
@@ -55,6 +59,7 @@ async function setupMoodTracking() {
     let history;
     let displayedMonth;
     let selectedDay;
+    let editingPeriod = null;
     let pending = Promise.resolve();
 
     const localDate = day => new Date(`${day}T00:00:00`);
@@ -69,21 +74,41 @@ async function setupMoodTracking() {
         return mood ? `${mood.emoji} ${mood.label}` : 'No check-in';
     };
 
+    const periodLabel = period => MOOD_QUARTERS.get(period)?.label ?? 'Whole day';
+
     const renderCheckIn = (message = '') => {
         const day = dateInput.value;
-        const entry = moodCheckIn(history[day], periodInput.value);
         const future = day > getLocalDateString();
-        periodInput.disabled = future;
         el('mood-check-in-date').textContent = formatDateShort(day);
-        for (const button of options.children) {
-            button.disabled = future;
-            button.setAttribute('aria-pressed', Number(button.dataset.level) === entry?.level);
+        for (const [period, slot] of slots) {
+            const entry = moodCheckIn(history[day], period);
+            const mood = MOOD_OPTIONS.get(entry?.level);
+            slot.button.disabled = future;
+            slot.button.setAttribute('aria-label', `${periodLabel(period)}, ${slot.hours ? `${slot.hours}, ` : ''}${mood?.label ?? 'Unset'}. Cycle mood`);
+            slot.emoji.textContent = mood?.emoji ?? '＋';
+            slot.label.textContent = mood?.label ?? 'Unset';
+            slot.button.classList.toggle('mood-logged', Boolean(mood));
+            slot.edit.classList.toggle('hidden', !entry || future);
+            if (period === 'day') slot.container.classList.toggle('hidden', !entry);
         }
-        details.classList.toggle('hidden', future || !MOOD_OPTIONS.has(entry?.level));
-        el('mood-details-label').textContent = entry?.tag || entry?.note ? 'Edit tag or note' : 'Add tag or note';
-        tag.value = entry?.tag ?? '';
-        note.value = entry?.note ?? '';
         status.textContent = message || (future ? 'Choose today or an earlier date.' : '');
+    };
+
+    const closeEditor = (restoreFocus = false) => {
+        if (restoreFocus && editingPeriod) slots.get(editingPeriod).edit.focus();
+        editingPeriod = null;
+        details.classList.add('hidden');
+    };
+
+    const openEditor = period => {
+        const entry = moodCheckIn(history[dateInput.value], period);
+        if (!entry) return;
+        editingPeriod = period;
+        el('mood-details-label').textContent = `${periodLabel(period)} details`;
+        tag.value = entry.tag ?? '';
+        note.value = entry.note ?? '';
+        details.classList.remove('hidden');
+        el('mood-details-label').focus();
     };
 
     const renderReadout = () => {
@@ -190,55 +215,70 @@ async function setupMoodTracking() {
         const day = dateInput.value || getLocalDateString();
         selectedDay = day;
         displayedMonth = monthStart(localDate(day));
-        details.open = false;
+        closeEditor();
         renderCheckIn();
         renderCalendar();
     };
 
-    const saveMood = (level, message) => {
+    const saveMood = (period, changeEntry, message) => {
         const day = dateInput.value;
-        const period = periodInput.value;
         if (!day || day > getLocalDateString()) return;
-        const entry = level === null ? null : { level, tag: tag.value.trim(), note: note.value.trim() };
-        // Queue writes so quick taps preserve the final choice and edits on other dates.
+        // Read and advance each tap in order, including rapid taps on the same quarter.
         pending = pending.then(async () => {
             history = await readHistory();
+            const entry = changeEntry(moodCheckIn(history[day], period));
             const updated = updateMoodDay(history[day], period, entry);
             if (updated) history[day] = updated;
             else delete history[day];
             await setData(storageKey, history);
-            if (day === dateInput.value && period === periodInput.value) renderCheckIn(message);
+            if (day === dateInput.value) renderCheckIn(message(entry));
             renderCalendar();
         }).catch(() => { status.textContent = 'Unable to save this check-in.'; });
     };
 
-    history = await readHistory();
-    for (const [period, quarter] of MOOD_QUARTERS) {
-        const option = document.createElement('option');
-        option.value = period;
-        option.textContent = `${quarter.label} · ${quarter.hours}`;
-        periodInput.append(option);
-    }
-    periodInput.onchange = () => {
-        details.open = false;
-        renderCheckIn();
+    const cycleMood = period => {
+        saveMood(
+            period,
+            entry => ({ ...entry, level: nextMoodLevel(entry?.level) }),
+            entry => `${periodLabel(period)} · ${moodLabel(entry)}`
+        );
     };
-    for (const [level, mood] of MOOD_OPTIONS) {
+
+    const createSlot = (period, title, hours = '') => {
+        const container = document.createElement('div');
+        container.className = 'mood-slot';
         const button = document.createElement('button');
         button.type = 'button';
-        button.dataset.level = level;
+        button.className = 'mood-cycle';
+        button.dataset.period = period;
+        const heading = document.createElement('span');
+        heading.className = 'mood-slot-title';
+        heading.textContent = title;
         const emoji = document.createElement('span');
-        emoji.textContent = mood.emoji;
+        emoji.className = 'mood-slot-emoji';
         emoji.setAttribute('aria-hidden', 'true');
         const label = document.createElement('span');
-        label.textContent = mood.label;
-        button.append(emoji, label);
-        button.onclick = () => {
-            const quarter = MOOD_QUARTERS.get(periodInput.value);
-            saveMood(level, quarter ? `${mood.label} logged for ${quarter.label.toLowerCase()}.` : `${mood.label} logged.`);
-        };
-        options.append(button);
+        label.className = 'mood-slot-label';
+        button.append(heading, emoji, label);
+        button.onclick = () => cycleMood(period);
 
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'mood-details-button';
+        edit.textContent = 'Details';
+        edit.setAttribute('aria-label', `Edit ${title.toLowerCase()} details`);
+        edit.onclick = () => openEditor(period);
+        container.append(button, edit);
+        slots.set(period, { container, button, emoji, label, edit, hours });
+        return container;
+    };
+
+    history = await readHistory();
+    for (const [period, quarter] of MOOD_QUARTERS) options.append(createSlot(period, quarter.label, quarter.hours));
+    const legacy = createSlot('day', 'Whole day');
+    legacy.classList.add('mood-legacy-slot');
+    options.after(legacy);
+    for (const [level, mood] of MOOD_OPTIONS) {
         const legend = document.createElement('span');
         legend.dataset.level = level;
         legend.textContent = mood.emoji;
@@ -264,15 +304,19 @@ async function setupMoodTracking() {
     };
     el('mood-prev').onclick = () => moveMonth(-1);
     nextMonth.onclick = () => moveMonth(1);
+    el('mood-details-close').onclick = () => closeEditor(true);
     el('mood-form').onsubmit = event => {
         event.preventDefault();
-        const level = moodCheckIn(history[dateInput.value], periodInput.value)?.level;
-        if (MOOD_OPTIONS.has(level)) saveMood(level, 'Details saved.');
+        if (!editingPeriod) return;
+        const fields = { tag: tag.value.trim(), note: note.value.trim() };
+        saveMood(editingPeriod, entry => entry && { ...entry, ...fields }, () => 'Details saved.');
     };
     el('mood-remove').onclick = () => {
-        if (!confirm('Remove this mood check-in and its details?')) return;
-        details.open = false;
-        saveMood(null, 'Check-in removed.');
+        const period = editingPeriod;
+        if (!period || !confirm('Remove this mood check-in and its details?')) return;
+        closeEditor();
+        (period === 'day' ? slots.get('overnight') : slots.get(period)).button.focus();
+        saveMood(period, () => null, () => 'Check-in removed.');
     };
     dateInput.addEventListener('change', selectLogDate);
     selectLogDate();

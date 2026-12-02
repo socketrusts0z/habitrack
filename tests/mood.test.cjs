@@ -8,6 +8,7 @@ const context = vm.createContext({});
 vm.runInContext(readFileSync(join(__dirname, '../docs/mood.js'), 'utf8'), context);
 const updateMoodDay = vm.runInContext('updateMoodDay', context);
 const moodCheckIn = vm.runInContext('moodCheckIn', context);
+const nextMoodLevel = vm.runInContext('nextMoodLevel', context);
 
 test('quarter check-ins coexist with a legacy whole-day mood and can be removed independently', () => {
     const daily = { level: 4, tag: 'Social', note: 'Met a friend' };
@@ -49,4 +50,13 @@ test('all four quarters can be logged as distinct entries without creating a dai
     assert.equal(moodCheckIn(day, 'day'), null);
     assert.deepEqual(periods.map(period => moodCheckIn(day, period).level), [1, 2, 3, 4]);
     assert.deepEqual(periods.map(period => moodCheckIn(day, period).note), periods);
+});
+
+test('a first tap starts at Okay and repeated taps cycle through the five moods', () => {
+    let level;
+    const sequence = Array.from({ length: 6 }, () => {
+        level = nextMoodLevel(level);
+        return level;
+    });
+    assert.deepEqual(sequence, [3, 4, 5, 1, 2, 3]);
 });
