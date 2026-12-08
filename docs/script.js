@@ -95,7 +95,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
     window.addEventListener('resize', () => document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`));
 
-    applyTheme(await getData('theme_preference'));
+    setupThemePicker(await getData('theme_preference'));
     if (el('date')) el('date').value = getLocalDateString();
     updateDailyDateDisplay();
     
@@ -227,22 +227,52 @@ async function setupLogoSpacing() {
     });
 }
 
-function applyTheme(preference) {
-    const select = el('theme-select');
-    const theme = Array.from(select.options).some(option => option.value === preference) ? preference : 'light';
-    document.documentElement.dataset.theme = theme;
-    select.value = theme;
-    const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-    document.querySelector('meta[name="theme-color"]').content = background;
+function setupThemePicker(preference) {
+    const themes = new Map([
+        ['light', 'Light'], ['dark', 'Dark'], ['ocean', 'Ocean'],
+        ['orchid', 'Orchid'], ['terracotta', 'Terracotta'], ['midnight', 'Midnight']
+    ]);
+    const dialog = el('theme-dialog');
+    const choices = el('theme-previews');
+    const trigger = el('theme-picker');
+    const apply = theme => {
+        document.documentElement.dataset.theme = theme;
+        const label = themes.get(theme);
+        el('theme-current').textContent = label;
+        trigger.setAttribute('aria-label', `Theme · ${label}`);
+        for (const button of choices.children) {
+            button.setAttribute('aria-pressed', button.value === theme);
+        }
+        const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+        document.querySelector('meta[name="theme-color"]').content = background;
+    };
+
+    for (const [theme, label] of themes) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.value = theme;
+        button.className = 'theme-choice';
+        button.innerHTML = `<span class="theme-preview" data-theme="${theme}" aria-hidden="true">
+            <span class="theme-preview-card"><span>Read</span><span class="theme-preview-check">✓</span></span>
+            <span class="theme-preview-squares"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </span><span>${label}</span>`;
+        button.onclick = () => {
+            apply(theme);
+            setData('theme_preference', theme);
+            dialog.close();
+        };
+        choices.append(button);
+    }
+
+    apply(themes.has(preference) ? preference : 'light');
+    trigger.onclick = () => {
+        dialog.showModal();
+        choices.querySelector('[aria-pressed="true"]').focus();
+    };
+    dialog.addEventListener('close', () => trigger.focus());
 }
 
 function setupEventListeners() {
-    el('theme-select').onchange = async (event) => {
-        const theme = event.target.value;
-        applyTheme(theme);
-        await setData('theme_preference', theme);
-    };
-
     document.addEventListener('click', (e) => {
         if (!el('custom-context-menu').contains(e.target)) el('custom-context-menu').classList.add('hidden');
         if (!el('emoji-picker').contains(e.target)) el('emoji-picker').classList.add('hidden');
@@ -853,7 +883,7 @@ async function renderProteinTrendChart() {
     });
 }
 
-async function updateWeeklyInsights() {
+async function updateWeeklyInsights(completion = null) {
     const range = (await getData('performance_range')) || 'weekly';
     const cont = el('habit-success-rates');
     if (!cont) return;
@@ -890,6 +920,21 @@ async function updateWeeklyInsights() {
         );
     }
     existingCards.forEach(card => card.remove());
+    if (completion?.date === selectedDate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const card = Array.from(cont.children).find(node => node.dataset.statKey === `habit:${completion.habitName}`);
+        const checkmark = card?.querySelector('.stat-status-dot.done');
+        if (!checkmark) return;
+        checkmark.classList.add('habit-check-pop');
+        const doneNames = new Set(hD.filter(item => item.date === selectedDate && item.performed).map(item => item.habit_name));
+        if (isToday && hL.every(name => doneNames.has(name))) {
+            const ripple = document.createElement('span');
+            ripple.className = 'habit-finish-ripple';
+            ripple.setAttribute('aria-hidden', 'true');
+            ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+            card.append(ripple);
+        }
+    }
+
 }
 
 function getPerformanceRange(range) {
@@ -940,11 +985,12 @@ function getHabitStreaks(history, name, today = new Date()) {
 async function toggleHabitForDate(habitName, date, nextDone, shortDate) {
     const h = await getData('habit_history');
     const idx = h.findIndex((entry) => entry.habit_name === habitName && entry.date === date);
+    const wasDone = Boolean(h[idx]?.performed);
     if (idx > -1) h[idx].performed = nextDone ? 1 : 0;
     else h.push({ date, habit_name: habitName, performed: nextDone ? 1 : 0 });
     await setData('habit_history', h);
     await renderHabitTrackers();
-    await updateWeeklyInsights();
+    await updateWeeklyInsights(nextDone && !wasDone ? {habitName, date} : null);
     showToast(`${habitName} • ${nextDone ? 'Done' : 'Pending'} (${shortDate})`);
 }
 
@@ -1115,10 +1161,14 @@ async function renderHabitGraph(name) {
         const done = hist.find(x => x.habit_name === name && x.date === s)?.performed;
         const day = document.createElement('div');
         day.onclick = async () => {
-            let h = await getData('habit_history');
-            const idx = h.findIndex(x => x.habit_name === name && x.date === s);
-            idx > -1 ? h[idx].performed = h[idx].performed ? 0 : 1 : h.push({ date: s, habit_name: name, performed: 1 });
-            await setData('habit_history', h); renderHabitGraph(name); updateWeeklyInsights();
+            const h = await getData('habit_history');
+            const entry = h.find(item => item.habit_name === name && item.date === s);
+            const performed = entry?.performed ? 0 : 1;
+            if (entry) entry.performed = performed;
+            else h.push({ date: s, habit_name: name, performed });
+            await setData('habit_history', h);
+            renderHabitGraph(name);
+            updateWeeklyInsights(performed ? {habitName: name, date: s} : null);
             showToast(`${name} • ${s}`);
         };
         day.className = `habit-day ${done ? 'level-3' : 'level-0'}`; day.title = s;
