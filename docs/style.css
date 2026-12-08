@@ -463,7 +463,7 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
 /* GitHub sync shares the dashboard's surfaces, spacing and theme tokens. */
 .sync-panel { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
 .sync-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.sync-heading-row h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-main); }
+.sync-heading-row h4 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-main); }
 .sync-private-badge { font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 20px; border: 1px solid var(--border); color: var(--text-muted); }
 .sync-description, .sync-status { font-size: 12px; line-height: 1.5; }
 .sync-description { color: var(--text-muted); margin: 7px 0 12px; }
@@ -566,9 +566,15 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
     .theme-picker { min-height: 42px; }
 }
 
-.logo-spacing-settings { display: none; }
+.logo-spacing-settings, .logo-spacing-option { display: none; }
+.settings-card h3 { margin: 0 0 8px; font-size: 0.9375rem; }
+.settings-appearance { border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px; }
+.settings-toggle { display: flex; align-items: center; gap: 8px; min-height: 38px; font-size: 0.875rem; cursor: pointer; }
+.settings-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+
 @media (max-width: 600px) {
-    .ios-standalone .logo-spacing-settings { display: block; position: relative; margin-left: auto; }
+    .ios-standalone .logo-spacing-settings:not([hidden]) { display: block; position: relative; margin-left: auto; }
+    .ios-standalone .logo-spacing-option { display: block; }
     .logo-spacing-settings summary,
     .logo-spacing-panel button {
         border: 1px solid var(--border);
@@ -722,20 +728,26 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
 .mood-detail-emoji { display: block; font-size: 1.65rem; line-height: 1.1; margin-top: 4px; }
 .mood-quarter-detail[data-level] .mood-day-tag { color: inherit; opacity: 0.85; }
 .habit-toggle-card { position: relative; }
-.habit-finish-ripple { position: absolute; inset: 0; border: 2px solid var(--primary); border-radius: inherit; pointer-events: none; }
+.habit-finish-ripple { position: absolute; inset: 0; border: 3px solid var(--primary); border-radius: inherit; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
-    .habit-check-pop { animation: habit-check-pop 340ms ease-out; }
-    .habit-finish-ripple { animation: habit-finish-ripple 560ms ease-out forwards; }
+    .habit-check-pop { animation: habit-check-pop 460ms ease-out; }
+    .habit-toggle-card:has(.habit-check-pop) { animation: habit-card-confirm 480ms ease-out; }
+    .habit-finish-ripple { animation: habit-finish-ripple 680ms ease-out forwards; }
     .mood-expand { animation: mood-expand 230ms ease-out both; }
 }
 @keyframes habit-check-pop {
-    0% { transform: scale(0.65); }
-    55% { transform: scale(1.26); }
+    0% { transform: scale(0.55); }
+    42% { transform: scale(1.75); }
+    73% { transform: scale(0.94); }
     100% { transform: scale(1); }
 }
+@keyframes habit-card-confirm {
+    0%, 100% { background-color: color-mix(in srgb, var(--card-bg) 82%, var(--surface)); }
+    36% { background-color: color-mix(in srgb, var(--card-bg) 72%, var(--primary)); }
+}
 @keyframes habit-finish-ripple {
-    from { opacity: 0.72; transform: scale(1); }
-    to { opacity: 0; transform: scale(1.08); }
+    from { opacity: 0.88; transform: scale(1); }
+    to { opacity: 0; transform: scale(1.13); }
 }
 @keyframes mood-expand {
     from { opacity: 0; transform: scale(0.94); }

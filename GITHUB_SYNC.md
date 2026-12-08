@@ -1,6 +1,6 @@
 # HabiTrack GitHub sync
 
-Open **Data → GitHub sync → Connection settings** in the app.
+Open **Settings → Data → GitHub sync → Connection settings** in the app.
 
 1. Create a private data repository and initialize it with a README. Keep it separate from the public HabiTrack code repository.
 2. Create an expiring fine-grained GitHub token limited to that repository, with **Contents: Read and write**. Paste it directly into the PWA.

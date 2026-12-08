@@ -159,6 +159,10 @@ async function setupMobileTabs() {
 
     const allowedTabs = new Set(buttons.map((btn) => btn.dataset.tab));
     let activeTab = await getData('mobile_active_tab');
+    if (activeTab === 'data') {
+        activeTab = 'settings';
+        await setData('mobile_active_tab', activeTab);
+    }
     if (!activeTab || Array.isArray(activeTab) || !allowedTabs.has(activeTab)) {
         activeTab = buttons[0].dataset.tab;
     }
@@ -197,6 +201,11 @@ async function setupLogoSpacing() {
     const input = el('logo-spacing');
     const output = el('logo-spacing-value');
     const settings = el('logo-spacing-settings');
+    const visibility = el('show-logo-spacing');
+    const updateVisibility = visible => {
+        settings.hidden = !visible;
+        if (!visible) settings.open = false;
+    };
     const apply = () => {
         const value = input.valueAsNumber;
         document.documentElement.style.setProperty('--logo-spacing', `${value}px`);
@@ -205,7 +214,15 @@ async function setupLogoSpacing() {
     };
     const save = () => setData('logo_spacing', input.valueAsNumber);
 
-    const saved = await getData('logo_spacing');
+    const [saved, visibilityPreference] = await Promise.all([
+        getData('logo_spacing'), getData('logo_spacing_visible')
+    ]);
+    visibility.checked = visibilityPreference === true;
+    updateVisibility(visibility.checked);
+    visibility.onchange = () => {
+        updateVisibility(visibility.checked);
+        return setData('logo_spacing_visible', visibility.checked);
+    };
     if (Number.isInteger(saved) && saved >= Number(input.min) && saved <= Number(input.max)) {
         input.value = saved;
     }
