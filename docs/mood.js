@@ -108,7 +108,7 @@ async function setupMoodTracking() {
         el('mood-details-label').focus();
     };
 
-    const renderReadout = () => {
+    const renderReadout = (expand = false) => {
         const day = history[selectedDay];
         const quarters = el('mood-day-quarters');
         const quarterEntries = moodQuarterEntries(day);
@@ -120,9 +120,22 @@ async function setupMoodTracking() {
                 const label = document.createElement('strong');
                 const value = document.createElement('p');
                 label.textContent = quarter.label;
-                value.textContent = quarter.entry ? moodLabel(quarter.entry) : 'Not logged';
-                if (!quarter.entry) value.className = 'mood-quarter-missing';
-                row.append(label, value);
+                row.className = expand ? 'mood-quarter-detail mood-expand' : 'mood-quarter-detail';
+                row.append(label);
+                if (quarter.entry) {
+                    const mood = MOOD_OPTIONS.get(quarter.entry.level);
+                    row.dataset.level = quarter.entry.level;
+                    const emoji = document.createElement('span');
+                    emoji.className = 'mood-detail-emoji';
+                    emoji.setAttribute('aria-hidden', 'true');
+                    emoji.textContent = mood.emoji;
+                    row.append(emoji);
+                    value.textContent = mood.label;
+                } else {
+                    value.textContent = 'Not logged';
+                    value.className = 'mood-quarter-missing';
+                }
+                row.append(value);
                 for (const [className, text] of [['mood-day-tag', quarter.entry?.tag], ['mood-day-note', quarter.entry?.note]]) {
                     if (!text) continue;
                     const field = document.createElement('p');
@@ -270,7 +283,7 @@ async function setupMoodTracking() {
         const day = event.target.closest('button[data-date]')?.dataset.date;
         if (!day) return;
         selectedDay = day;
-        renderReadout();
+        renderReadout(true);
     };
     const moveMonth = offset => {
         displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + offset, 1);
