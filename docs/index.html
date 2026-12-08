@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=30">
+    <link rel="stylesheet" href="style.css?v=31">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -30,7 +30,7 @@
     <header class="app-masthead">
         <span class="app-mark" aria-hidden="true">✓</span>
         <h1>HabiTrack</h1>
-        <details id="logo-spacing-settings" class="logo-spacing-settings">
+        <details id="logo-spacing-settings" class="logo-spacing-settings" hidden>
             <summary>Logo spacing</summary>
             <div class="logo-spacing-panel">
                 <label for="logo-spacing">Space above logo</label>
@@ -83,7 +83,7 @@
         <button type="button" class="mobile-tab-btn active" data-tab="today">Today</button>
         <button type="button" class="mobile-tab-btn" data-tab="trends">Trends</button>
         <button type="button" class="mobile-tab-btn" data-tab="notes">Notes</button>
-        <button type="button" class="mobile-tab-btn" data-tab="data">Data</button>
+        <button type="button" class="mobile-tab-btn" data-tab="settings">Settings</button>
     </nav>
 
     <div class="dashboard-grid">
@@ -270,11 +270,17 @@
         </div>
 
         <aside class="right-column">
-            <section class="card settings-card mobile-tab-section" data-tab-panel="data">
-                <div class="header-actions-row" style="margin-bottom: 0.5rem;">
-                    <h2 class="section-title" style="margin:0;">Data Management</h2>
-                </div>
-                <div>
+            <section class="card settings-card mobile-tab-section" data-tab-panel="settings" aria-labelledby="settings-title">
+                <h2 id="settings-title" class="section-title">Settings</h2>
+                <section class="settings-appearance logo-spacing-option" aria-labelledby="appearance-title">
+                    <h3 id="appearance-title">Appearance</h3>
+                    <label class="settings-toggle">
+                        <input id="show-logo-spacing" type="checkbox" aria-controls="logo-spacing-settings">
+                        <span>Show logo spacing control</span>
+                    </label>
+                </section>
+                <section aria-labelledby="settings-data-title">
+                    <h3 id="settings-data-title">Data</h3>
                     <textarea id="import-json" placeholder="Paste JSON here to import..."></textarea>
                     <input type="file" id="import-file" accept="application/json" style="margin-top: 8px;">
                     <div style="display: flex; gap: 8px; margin-top: 8px;">
@@ -283,7 +289,7 @@
                     </div>
                     <section class="sync-panel" aria-labelledby="sync-heading">
                         <div class="sync-heading-row">
-                            <h3 id="sync-heading">GitHub sync</h3>
+                            <h4 id="sync-heading">GitHub sync</h4>
                             <span class="sync-private-badge">Private</span>
                         </div>
                         <p class="sync-description">Send your latest logs to GitHub for ChatGPT to review.</p>
@@ -319,7 +325,7 @@
                     </section>
                     <div class="section-divider"></div>
                     <button id="clear-all-btn" class="btn-danger-outline" style="width:100%;">Clear All Data</button>
-                </div>
+                </section>
             </section>
         </aside>
     </div>
@@ -339,7 +345,7 @@
     <div id="delete-option" class="menu-option">Delete Habit</div>
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
-<script src="script.js?v=30"></script>
+<script src="script.js?v=31"></script>
 <script src="mood.js?v=30"></script>
 <script src="github-sync.js?v=22"></script>
 <script>
