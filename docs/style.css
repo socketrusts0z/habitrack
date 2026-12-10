@@ -2,19 +2,19 @@
 
 :root, .theme-preview {
     color-scheme: light;
-    --bg: #f7f2ea;
-    --surface: #f1e1d4;
-    --subtle-bg: #fbf5ee;
-    --card-bg: #fffdf8;
-    --text-main: #38271f;
-    --text-muted: #705749;
-    --border: #e7d7c9;
-    --primary: #983f2b;
-    --primary-hover: #78301f;
+    --bg: #f3f6f4;
+    --surface: #e7f2eb;
+    --subtle-bg: #f6f8f7;
+    --card-bg: #ffffff;
+    --text-main: #172922;
+    --text-muted: #51665c;
+    --border: #d7e3db;
+    --primary: #19754e;
+    --primary-hover: #125d3c;
     --on-primary: #fff;
     --danger: #ad2631;
-    --shadow: 0 8px 24px -14px #51332248;
-    --lvl-0: #eee4da; --lvl-1: #edc6ae; --lvl-2: #dd9b7d; --lvl-3: #bd674e; --lvl-4: #943d29;
+    --shadow: 0 8px 24px -14px #122c2540;
+    --lvl-0: #e9efec; --lvl-1: #b5e4c7; --lvl-2: #74c69d; --lvl-3: #2d9d6e; --lvl-4: #176440;
 }
 
 :is([data-theme="dark"], [data-theme="midnight"]) {
