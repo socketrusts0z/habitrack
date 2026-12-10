@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#f3f6f4">
+    <meta name="theme-color" content="#f7f2ea">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=31">
+    <link rel="stylesheet" href="style.css?v=32">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -40,44 +40,29 @@
             </div>
         </details>
     </header>
-    <section class="insights-container">
-        <div class="header-actions-row">
-            <div class="summary-title-wrap">
-                <button id="performance-range-toggle" class="summary-title-btn" type="button">
-                    <span id="performance-title">Weekly</span> Summary
-                    <span class="summary-caret">▾</span>
-                </button>
-                <div id="performance-range-menu" class="summary-menu hidden">
-                    <button type="button" class="summary-menu-item" data-range="weekly">Weekly</button>
-                    <button type="button" class="summary-menu-item" data-range="last30">Last 30 Days</button>
-                    <button type="button" class="summary-menu-item" data-range="calendar">Calendar Month</button>
-                    <button type="button" class="summary-menu-item" data-range="yearly">Yearly</button>
-                </div>
+    <div class="dashboard-toolbar">
+        <div class="header-actions">
+            <div id="habit-create-panel" class="header-actions">
+                <input type="text" id="new-habit-name" aria-label="Habit name" placeholder="New habit name...">
+                <button type="button" id="create-habit" class="btn-primary">Create Habit</button>
             </div>
-            <div class="header-actions">
-                <div id="habit-create-panel" class="header-actions">
-                    <input type="text" id="new-habit-name" aria-label="Habit name" placeholder="New habit name...">
-                    <button type="button" id="create-habit" class="btn-primary">Create Habit</button>
+            <div class="header-icon-row">
+                <button id="habit-create-toggle" class="icon-toggle" type="button" aria-label="New habit" aria-controls="habit-create-panel" aria-expanded="true">
+                    <span aria-hidden="true">+</span>
+                </button>
+                <button id="theme-picker" class="theme-picker" type="button" aria-haspopup="dialog" aria-controls="theme-dialog">
+                    <span class="theme-swatch" aria-hidden="true"></span>
+                    <span id="theme-current">Light</span>
+                    <span aria-hidden="true">▾</span>
+                </button>
+                <div class="daily-date-inline">
+                    <span id="daily-date-display" class="daily-date-display"></span>
+                    <input type="date" id="date" class="daily-date-input" aria-label="Log date">
                 </div>
-                <div class="header-icon-row">
-                    <button id="habit-create-toggle" class="icon-toggle" type="button" aria-label="New habit" aria-controls="habit-create-panel" aria-expanded="true">
-                        <span aria-hidden="true">+</span>
-                    </button>
-                    <button id="theme-picker" class="theme-picker" type="button" aria-haspopup="dialog" aria-controls="theme-dialog">
-                        <span class="theme-swatch" aria-hidden="true"></span>
-                        <span id="theme-current">Light</span>
-                        <span aria-hidden="true">▾</span>
-                    </button>
-                    <div class="daily-date-inline">
-                        <span id="daily-date-display" class="daily-date-display"></span>
-                        <input type="date" id="date" class="daily-date-input" aria-label="Log date">
-                    </div>
-                    <button id="jump-to-today" class="quick-today-btn" type="button">Today</button>
-                </div>
+                <button id="jump-to-today" class="quick-today-btn" type="button">Today</button>
             </div>
         </div>
-        <div id="habit-success-rates" class="insights-grid"></div>
-    </section>
+    </div>
 
     <nav class="mobile-tabs" aria-label="Dashboard Sections">
         <button type="button" class="mobile-tab-btn active" data-tab="today">Today</button>
@@ -87,7 +72,19 @@
     </nav>
 
     <div class="dashboard-grid">
-        <div class="left-column">
+        <main class="left-column">
+            <section class="card daily-habits mobile-tab-section" data-tab-panel="today" aria-labelledby="daily-habits-title">
+                <div class="daily-habits-heading">
+                    <div>
+                        <time id="daily-progress-date"></time>
+                        <h2 id="daily-habits-title">Today’s habits</h2>
+                    </div>
+                    <p id="daily-progress-label" role="status"></p>
+                </div>
+                <progress id="daily-habit-progress" value="0" max="1" aria-label="Habit completion"></progress>
+                <ul id="daily-habit-list" class="daily-habit-list"></ul>
+            </section>
+
             <section class="card mobile-tab-section" data-tab-panel="today" aria-labelledby="mood-check-in-title">
                 <div class="mood-heading">
                     <h2 id="mood-check-in-title" class="section-title">Mood check-in</h2>
@@ -118,6 +115,76 @@
                         </div>
                     </form>
                 </div>
+            </section>
+
+            <section class="card protein-card mobile-tab-section" data-tab-panel="today">
+                <h2 class="section-title">Protein Intake</h2>
+                <div class="protein-status-block">
+                    <div class="protein-header">
+                        <span class="current-total"><span id="protein-total-amount">0g</span></span>
+                        <span class="goal-text">/ 150g goal</span>
+                        <span id="protein-remaining"></span>
+                    </div>
+                    <div class="protein-meter">
+                        <svg class="protein-ring" width="140" height="140" viewBox="0 0 140 140" aria-hidden="true">
+                            <defs>
+                                <linearGradient id="protein-ring-gradient" x1="0" y1="0" x2="140" y2="140">
+                                    <stop offset="0%" stop-color="var(--primary)"></stop>
+                                    <stop offset="50%" stop-color="var(--lvl-3)"></stop>
+                                    <stop offset="100%" stop-color="var(--lvl-2)"></stop>
+                                </linearGradient>
+                            </defs>
+                            <circle class="protein-ring-bg" cx="70" cy="70" r="56"></circle>
+                            <circle id="protein-ring-progress" class="protein-ring-fg" cx="70" cy="70" r="56"></circle>
+                        </svg>
+                        <div class="protein-meter-center">
+                            <div id="protein-meter-percent" class="protein-meter-percent">0%</div>
+                            <div class="protein-meter-label">Goal</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="protein-quick-add" class="protein-quick-add" hidden></div>
+                <div class="section-divider"></div>
+                <div class="food-controls">
+                    <input type="text" id="food-search" placeholder="Search/Add food..." class="search-bar">
+                    <div id="add-food-form" class="hidden">
+                        <input type="number" id="new-food-protein" placeholder="Grams" style="width: 90px;">
+                        <button id="save-new-food" class="btn-primary">Add</button>
+                    </div>
+                </div>
+                <div id="food-gallery" class="food-grid"></div>
+                <div class="recipe-panel">
+                    <div class="recipe-heading"><h3>Saved recipes</h3><button id="recipe-new" type="button" class="btn-primary">New recipe</button></div>
+                    <div id="recipe-list"></div>
+                    <form id="recipe-form" class="hidden">
+                        <label for="recipe-name">Recipe name</label>
+                        <input id="recipe-name" type="text" maxlength="80" required placeholder="Protein shake">
+                        <div id="recipe-ingredients"></div>
+                        <button id="recipe-add" type="button">Add ingredient</button>
+                        <button type="submit" class="btn-primary">Save recipe</button>
+                        <button id="recipe-cancel" type="button">Cancel</button>
+                    </form>
+                    <p id="recipe-status" role="status"></p>
+                </div>
+                <div class="selection-box">
+                    <ul id="selected-foods-list"></ul>
+                </div>
+            </section>
+
+            <section class="insights-container mobile-tab-section" data-tab-panel="trends" aria-label="Performance summary">
+                <div class="summary-title-wrap">
+                    <button id="performance-range-toggle" class="summary-title-btn" type="button">
+                        <span id="performance-title">Weekly</span> Summary
+                        <span class="summary-caret">▾</span>
+                    </button>
+                    <div id="performance-range-menu" class="summary-menu hidden">
+                        <button type="button" class="summary-menu-item" data-range="weekly">Weekly</button>
+                        <button type="button" class="summary-menu-item" data-range="last30">Last 30 Days</button>
+                        <button type="button" class="summary-menu-item" data-range="calendar">Calendar Month</button>
+                        <button type="button" class="summary-menu-item" data-range="yearly">Yearly</button>
+                    </div>
+                </div>
+                <div id="habit-success-rates" class="insights-grid"></div>
             </section>
 
             <section class="card mobile-tab-section" data-tab-panel="trends" aria-labelledby="mood-trends-title">
@@ -180,58 +247,6 @@
                 <div id="protein-day-readout" class="protein-day-readout">Selected: none</div>
             </section>
 
-            <section class="card protein-card mobile-tab-section" data-tab-panel="today">
-                <h2 class="section-title">Protein Intake</h2>
-                <div class="protein-status-block">
-                    <div class="protein-header">
-                        <span class="current-total"><span id="protein-total-amount">0g</span></span>
-                        <span class="goal-text">/ 150g goal</span>
-                    </div>
-                    <div class="protein-meter">
-                        <svg class="protein-ring" width="140" height="140" viewBox="0 0 140 140" aria-hidden="true">
-                            <defs>
-                                <linearGradient id="protein-ring-gradient" x1="0" y1="0" x2="140" y2="140">
-                                    <stop offset="0%" stop-color="var(--primary)"></stop>
-                                    <stop offset="50%" stop-color="var(--lvl-3)"></stop>
-                                    <stop offset="100%" stop-color="var(--lvl-2)"></stop>
-                                </linearGradient>
-                            </defs>
-                            <circle class="protein-ring-bg" cx="70" cy="70" r="56"></circle>
-                            <circle id="protein-ring-progress" class="protein-ring-fg" cx="70" cy="70" r="56"></circle>
-                        </svg>
-                        <div class="protein-meter-center">
-                            <div id="protein-meter-percent" class="protein-meter-percent">0%</div>
-                            <div class="protein-meter-label">Goal</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="section-divider"></div>
-                <div class="food-controls">
-                    <input type="text" id="food-search" placeholder="Search/Add food..." class="search-bar">
-                    <div id="add-food-form" class="hidden">
-                        <input type="number" id="new-food-protein" placeholder="Grams" style="width: 90px;">
-                        <button id="save-new-food" class="btn-primary">Add</button>
-                    </div>
-                </div>
-                <div id="food-gallery" class="food-grid"></div>
-                <div class="recipe-panel">
-                    <div class="recipe-heading"><h3>Saved recipes</h3><button id="recipe-new" type="button" class="btn-primary">New recipe</button></div>
-                    <div id="recipe-list"></div>
-                    <form id="recipe-form" class="hidden">
-                        <label for="recipe-name">Recipe name</label>
-                        <input id="recipe-name" type="text" maxlength="80" required placeholder="Protein shake">
-                        <div id="recipe-ingredients"></div>
-                        <button id="recipe-add" type="button">Add ingredient</button>
-                        <button type="submit" class="btn-primary">Save recipe</button>
-                        <button id="recipe-cancel" type="button">Cancel</button>
-                    </form>
-                    <p id="recipe-status" role="status"></p>
-                </div>
-                <div class="selection-box">
-                    <ul id="selected-foods-list"></ul>
-                </div>
-            </section>
-
             <section class="card mobile-tab-section" data-tab-panel="trends">
                 <div class="header-actions-row" style="margin-bottom: 0.5rem;">
                     <h2 class="section-title" style="margin:0;">Protein Intake Trend</h2>
@@ -267,7 +282,7 @@
                     <div id="snippet-preview-container" style="min-height: 180px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--subtle-bg); overflow-y: auto;"></div>
                 </div>
             </section>
-        </div>
+        </main>
 
         <aside class="right-column">
             <section class="card settings-card mobile-tab-section" data-tab-panel="settings" aria-labelledby="settings-title">
@@ -345,8 +360,8 @@
     <div id="delete-option" class="menu-option">Delete Habit</div>
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
-<script src="script.js?v=31"></script>
-<script src="mood.js?v=30"></script>
+<script src="script.js?v=32"></script>
+<script src="mood.js?v=32"></script>
 <script src="github-sync.js?v=22"></script>
 <script>
 if ("serviceWorker" in navigator) {

@@ -7,10 +7,10 @@ const MOOD_OPTIONS = new Map([
 ]);
 
 const MOOD_QUARTERS = new Map([
-    ['overnight', { label: 'Overnight', hours: '12–6 am' }],
-    ['morning', { label: 'Morning', hours: '6 am–noon' }],
-    ['afternoon', { label: 'Afternoon', hours: 'noon–6 pm' }],
-    ['evening', { label: 'Evening', hours: '6 pm–midnight' }]
+    ['overnight', { label: 'Overnight', icon: '☾', hours: '12–6 am' }],
+    ['morning', { label: 'Morning', icon: '◒', hours: '6 am–noon' }],
+    ['afternoon', { label: 'Afternoon', icon: '☀', hours: 'noon–6 pm' }],
+    ['evening', { label: 'Evening', icon: '◐', hours: '6 pm–midnight' }]
 ]);
 
 function moodCheckIn(day, period) {
@@ -25,6 +25,7 @@ function nextMoodLevel(level) {
 function moodQuarterEntries(day) {
     return Array.from(MOOD_QUARTERS, ([period, quarter]) => ({
         label: quarter.label,
+        icon: quarter.icon,
         entry: moodCheckIn(day, period)
     }));
 }
@@ -76,7 +77,9 @@ async function setupMoodTracking() {
 
     const renderCheckIn = (message = '') => {
         const day = dateInput.value;
-        const future = day > getLocalDateString();
+        const today = getLocalDateString();
+        const future = day > today;
+        const currentPeriod = [...MOOD_QUARTERS.keys()][Math.floor(new Date().getHours() / 6)];
         el('mood-check-in-date').textContent = formatDateShort(day);
         for (const [period, slot] of slots) {
             const entry = moodCheckIn(history[day], period);
@@ -85,7 +88,9 @@ async function setupMoodTracking() {
             slot.button.setAttribute('aria-label', `${periodLabel(period)}, ${slot.hours ? `${slot.hours}, ` : ''}${mood?.label ?? 'Unset'}. Cycle mood`);
             slot.emoji.textContent = mood?.emoji ?? '＋';
             slot.label.textContent = mood?.label ?? 'Unset';
-            slot.button.classList.toggle('mood-logged', Boolean(mood));
+            slot.button.dataset.level = entry?.level ?? '';
+            if (day === today && period === currentPeriod) slot.button.setAttribute('aria-current', 'time');
+            else slot.button.removeAttribute('aria-current');
             slot.edit.classList.toggle('hidden', !entry || future);
         }
         status.textContent = message || (future ? 'Choose today or an earlier date.' : '');
@@ -119,7 +124,10 @@ async function setupMoodTracking() {
                 const row = document.createElement('div');
                 const label = document.createElement('strong');
                 const value = document.createElement('p');
-                label.textContent = quarter.label;
+                const icon = document.createElement('span');
+                icon.setAttribute('aria-hidden', 'true');
+                icon.textContent = quarter.icon;
+                label.append(icon, ` ${quarter.label}`);
                 row.className = expand ? 'mood-quarter-detail mood-expand' : 'mood-quarter-detail';
                 row.append(label);
                 if (quarter.entry) {
@@ -235,7 +243,7 @@ async function setupMoodTracking() {
         );
     };
 
-    const createSlot = (period, title, hours = '') => {
+    const createSlot = (period, { label: title, icon: periodIcon, hours }) => {
         const container = document.createElement('div');
         container.className = 'mood-slot';
         const button = document.createElement('button');
@@ -244,7 +252,11 @@ async function setupMoodTracking() {
         button.dataset.period = period;
         const heading = document.createElement('span');
         heading.className = 'mood-slot-title';
-        heading.textContent = title;
+        const icon = document.createElement('span');
+        icon.className = 'mood-period-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = periodIcon;
+        heading.append(icon, title);
         const emoji = document.createElement('span');
         emoji.className = 'mood-slot-emoji';
         emoji.setAttribute('aria-hidden', 'true');
@@ -265,7 +277,7 @@ async function setupMoodTracking() {
     };
 
     history = await readHistory();
-    for (const [period, quarter] of MOOD_QUARTERS) options.append(createSlot(period, quarter.label, quarter.hours));
+    for (const [period, quarter] of MOOD_QUARTERS) options.append(createSlot(period, quarter));
     for (const [level, mood] of MOOD_OPTIONS) {
         const legend = document.createElement('span');
         legend.dataset.level = level;
