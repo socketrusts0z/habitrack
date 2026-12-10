@@ -219,7 +219,7 @@ async function setupMoodTracking() {
         renderCalendar();
     };
 
-    const saveMood = (period, changeEntry, message) => {
+    const saveMood = (period, changeEntry, message, cycling = false) => {
         const day = dateInput.value;
         if (!day || day > getLocalDateString()) return;
         // Read and advance each tap in order, including rapid taps on the same quarter.
@@ -230,7 +230,17 @@ async function setupMoodTracking() {
             if (updated) history[day] = updated;
             else delete history[day];
             await setData(storageKey, history);
-            if (day === dateInput.value) renderCheckIn(message(entry));
+            if (day === dateInput.value) {
+                renderCheckIn(message(entry));
+                if (cycling) {
+                    const bold = effectsMode() === 'bold';
+                    playEffect(slots.get(period).button, bold ? [
+                        { transform: 'perspective(420px) rotateX(-86deg) scale(.94)', opacity: .45 },
+                        { transform: 'perspective(420px) rotateX(11deg) scale(1.06)', opacity: 1, offset: .72 },
+                        { transform: 'none', opacity: 1 }
+                    ] : [{ opacity: .62 }, { opacity: 1 }], bold ? 360 : 155);
+                }
+            }
             renderCalendar();
         }).catch(() => { status.textContent = 'Unable to save this check-in.'; });
     };
@@ -239,7 +249,8 @@ async function setupMoodTracking() {
         saveMood(
             period,
             entry => ({ ...entry, level: nextMoodLevel(entry?.level) }),
-            entry => `${periodLabel(period)} · ${moodLabel(entry)}`
+            entry => `${periodLabel(period)} · ${moodLabel(entry)}`,
+            true
         );
     };
 

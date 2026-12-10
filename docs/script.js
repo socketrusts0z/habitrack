@@ -1,5 +1,6 @@
 let selectedFoods = {}, habitToDelete = null, activeHabitName = null, lastMenuAnchorRect = null, proteinGraphSelectedDate = null;
 const EMOJI_OPTIONS = ['💧','🏃','🧘','📖','🥗','😴','🏋️','🧠','📝','🧹','🧑‍💻','🦷','🍵','🚶','🎧','🪴','🎯','🛌','🧴','🧊','🚰','🍎','🌞','🧘‍♂️','🧘‍♀️','🧠'];
+const PROTEIN_GOAL = 150;
 const DEFAULT_FOODS = [{ id: 101, name: 'Egg', protein_per_serving: 6 }, { id: 102, name: 'Whey Protein', protein_per_serving: 25 }];
 const el = (id) => document.getElementById(id);
 const setAttrs = (node, attrs) => Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
@@ -96,6 +97,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.addEventListener('resize', () => document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`));
 
     setupThemePicker(await getData('theme_preference'));
+    await setupEffects();
     if (el('date')) el('date').value = getLocalDateString();
     updateDailyDateDisplay();
     
@@ -294,6 +296,138 @@ function setupThemePicker(preference) {
     dialog.addEventListener('close', () => trigger.focus());
 }
 
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const activeEffects = new Map();
+
+function effectsMode() {
+    return reducedMotion.matches ? 'off' : document.documentElement.dataset.effects;
+}
+
+async function setupEffects() {
+    const setting = el('effects-mode');
+    const saved = await getData('effects_mode');
+    if (Array.from(setting.options).some(option => option.value === saved)) setting.value = saved;
+    const cancelEffects = () => activeEffects.forEach(animation => animation.cancel());
+    document.documentElement.dataset.effects = setting.value;
+    reducedMotion.addEventListener?.('change', cancelEffects);
+    setting.onchange = () => {
+        cancelEffects();
+        document.documentElement.dataset.effects = setting.value;
+        setData('effects_mode', setting.value);
+    };
+}
+
+function playEffect(element, frames, duration, delay = 0) {
+    if (effectsMode() === 'off' || !element?.animate) return null;
+    activeEffects.get(element)?.cancel();
+    const animation = element.animate(frames, { duration, delay, easing: 'cubic-bezier(.2,.75,.3,1)', fill: 'backwards' });
+    activeEffects.set(element, animation);
+    const clear = () => {
+        if (activeEffects.get(element) === animation) activeEffects.delete(element);
+    };
+    animation.finished.then(clear, clear);
+    return animation;
+}
+
+function playHabitCompletion(card, checkmark, allDone) {
+    const mode = effectsMode();
+    if (mode === 'off') return;
+    const bold = mode === 'bold';
+    playEffect(checkmark, bold ? [
+        { transform: 'scale(.45) rotate(-26deg)', clipPath: 'inset(0 100% 0 0)' },
+        { transform: 'scale(1.95) rotate(8deg)', clipPath: 'inset(0)', offset: .38 },
+        { transform: 'scale(.88)', clipPath: 'inset(0)', offset: .72 },
+        { transform: 'scale(1)', clipPath: 'inset(0)' }
+    ] : [{ transform: 'scale(.75)' }, { transform: 'scale(1.23)' }, { transform: 'scale(1)' }], bold ? 470 : 220);
+    if (bold) playEffect(card, [
+        { transform: 'scale(.96)' },
+        { transform: 'translateY(-5px) scale(1.06)', boxShadow: '0 0 0 4px var(--primary)', offset: .35 },
+        { transform: 'none', boxShadow: 'var(--shadow)' }
+    ], 500);
+    if (!allDone || !bold) return;
+
+    const pulseFrames = [
+        { opacity: .92, transform: 'scale(.98)' },
+        { opacity: 0, transform: 'scale(1.12)' }
+    ];
+    const cards = Array.from(card.parentElement.children);
+    cards.forEach((target, index) => {
+        target.querySelector('.habit-finish-ripple')?.remove();
+        const ripple = document.createElement('span');
+        ripple.className = 'habit-finish-ripple';
+        ripple.setAttribute('aria-hidden', 'true');
+        target.append(ripple);
+        const animation = playEffect(ripple, pulseFrames, 660, Math.min(400, Math.abs(index - cards.indexOf(card)) * 65));
+        animation?.finished.then(() => ripple.remove(), () => ripple.remove());
+        if (!animation) ripple.remove();
+    });
+
+    card.querySelector('.habit-confetti')?.remove();
+    const burst = document.createElement('span');
+    burst.className = 'habit-confetti';
+    burst.setAttribute('aria-hidden', 'true');
+    card.append(burst);
+    const particles = Array.from({ length: 14 }, (_, index) => {
+        const piece = document.createElement('i');
+        burst.append(piece);
+        const angle = index * Math.PI * 2 / 14;
+        const x = Math.round(Math.cos(angle) * (50 + index % 3 * 18));
+        const y = Math.round(Math.sin(angle) * 55);
+        return playEffect(piece, [
+            { opacity: 1, transform: 'translate(0,0) scale(.5)' },
+            { opacity: 1, transform: `translate(${x}px,${y - 22}px) rotate(110deg)`, offset: .46 },
+            { opacity: 0, transform: `translate(${x * 1.2}px,${y + 40}px) rotate(310deg) scale(.6)` }
+        ], 820)?.finished;
+    });
+    Promise.allSettled(particles).then(() => burst.remove());
+}
+
+function playProteinLog(source, grams, reachedGoal) {
+    const mode = effectsMode();
+    if (mode === 'off' || grams <= 0) return;
+    const meter = el('protein-meter-percent').closest('.protein-meter');
+    const total = el('protein-total-amount');
+    playEffect(total, mode === 'bold' ? [
+        { transform: 'translateY(7px) scale(.9)', opacity: .55 },
+        { transform: 'translateY(-2px) scale(1.13)' },
+        { transform: 'none', opacity: 1 }
+    ] : [{ opacity: .6 }, { opacity: 1 }], mode === 'bold' ? 370 : 180);
+    if (mode !== 'bold') return;
+
+    const from = source.getBoundingClientRect();
+    const to = meter.getBoundingClientRect();
+    const targetX = to.x + to.width / 2;
+    const targetY = Math.max(22, to.y + to.height / 2);
+    const x = from.x + from.width / 2;
+    const y = from.y + from.height / 2;
+    const amount = document.createElement('span');
+    amount.className = 'protein-flying-amount';
+    amount.setAttribute('aria-hidden', 'true');
+    amount.textContent = `+${formatNumber(grams)}g`;
+    amount.style.left = `${x}px`;
+    amount.style.top = `${y}px`;
+    document.body.append(amount);
+    const flight = playEffect(amount, [
+        { transform: 'translate(-50%, -50%) scale(.85)' },
+        { transform: `translate(-50%, -50%) translate(${(targetX - x) * .45}px, ${(targetY - y) * .45 - 16}px) scale(1.18)`, offset: .45 },
+        { transform: `translate(-50%, -50%) translate(${targetX - x}px,${targetY - y}px) scale(.55)`, opacity: 0 }
+    ], 550);
+    flight?.finished.then(() => amount.remove(), () => amount.remove());
+    if (!flight) amount.remove();
+    if (!reachedGoal) return;
+    const halo = document.createElement('span');
+    halo.className = 'protein-goal-halo';
+    halo.setAttribute('aria-hidden', 'true');
+    meter.append(halo);
+    const pulse = playEffect(halo, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(.82)' },
+        { opacity: .95, transform: 'translate(-50%, -50%) scale(1)', offset: .28 },
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(1.37)' }
+    ], 680, 320);
+    pulse?.finished.then(() => halo.remove(), () => halo.remove());
+    if (!pulse) halo.remove();
+}
+
 function setupEventListeners() {
     document.addEventListener('click', (e) => {
         if (!el('custom-context-menu').contains(e.target)) el('custom-context-menu').classList.add('hidden');
@@ -329,18 +463,19 @@ function setupEventListeners() {
             e.stopPropagation();
             await setData('performance_range', b.dataset.range);
             el('performance-range-menu').classList.add('hidden');
-            updateWeeklyInsights();
+            el('performance-range-toggle').focus();
+            await updateWeeklyInsights(null, true);
         };
     });
     el('protein-trend-range').onchange = async (e) => {
         await setData('protein_trend_range', e.target.value);
-        renderProteinTrendChart();
+        await renderProteinTrendChart(true);
     };
     el('protein-range').onchange = async (e) => { await setData('protein_range', e.target.value); renderGraph(); };
     el('habit-range').onchange = async (e) => { await setData('habit_range', e.target.value); renderHabitTrackers(); };
     el('protein-order').onchange = async (e) => { await setData('protein_order', e.target.value); renderGraph(); };
     el('habit-order').onchange = async (e) => { await setData('habit_order', e.target.value); renderHabitTrackers(); };
-    el('protein-trend-week-picker').onchange = renderProteinTrendChart;
+    el('protein-trend-week-picker').onchange = () => renderProteinTrendChart(true);
 
     const submitBtn = el('submit');
     if (submitBtn) {
@@ -841,7 +976,7 @@ function observeChartWidth(id, renderChart) {
     }).observe(container);
 }
 
-async function renderProteinTrendChart() {
+async function renderProteinTrendChart(animateChange = false) {
     const svg = el('protein-trend-svg');
     const rangeEl = el('protein-trend-range');
     const weekEl = el('protein-trend-week-picker');
@@ -902,6 +1037,12 @@ async function renderProteinTrendChart() {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     setAttrs(path, { d: pathD, fill: "none", stroke: "var(--primary)", "stroke-width": "2.5" });
     svg.appendChild(path);
+    if (animateChange === true) {
+        const bold = effectsMode() === 'bold';
+        playEffect(path, bold ? [
+            { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }
+        ] : [{ opacity: 0 }, { opacity: 1 }], bold ? 630 : 200);
+    }
 
     pts.forEach((pt, i) => {
         const circ = document.createElementNS("http://www.w3.org/2000/svg", "circle");
@@ -915,7 +1056,7 @@ async function renderProteinTrendChart() {
     });
 }
 
-async function updateWeeklyInsights(completion = null) {
+async function updateWeeklyInsights(completion = null, animateRange = false) {
     const range = (await getData('performance_range')) || 'weekly';
     const cont = el('habit-success-rates');
     if (!cont) return;
@@ -931,6 +1072,9 @@ async function updateWeeklyInsights(completion = null) {
         getHabitIcons()
     ]);
     const existingCards = new Map(Array.from(cont.children, (card) => [card.dataset.statKey, card]));
+    const previousValues = animateRange && effectsMode() !== 'off'
+        ? new Map(Array.from(existingCards, ([key, card]) => [key, card.querySelector('.stat-value')?.textContent]))
+        : new Map();
     const hiddenSet = new Set(lists.hidden);
     const hL = lists.habits.filter(h => !hiddenSet.has(h));
     const avgP = pD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.protein_grams, 0) / days;
@@ -952,21 +1096,40 @@ async function updateWeeklyInsights(completion = null) {
         );
     }
     existingCards.forEach(card => card.remove());
-    if (completion?.date === selectedDate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const card = Array.from(cont.children).find(node => node.dataset.statKey === `habit:${completion.habitName}`);
-        const checkmark = card?.querySelector('.stat-status-dot.done');
-        if (!checkmark) return;
-        checkmark.classList.add('habit-check-pop');
-        const doneNames = new Set(hD.filter(item => item.date === selectedDate && item.performed).map(item => item.habit_name));
-        if (isToday && hL.every(name => doneNames.has(name))) {
-            const ripple = document.createElement('span');
-            ripple.className = 'habit-finish-ripple';
-            ripple.setAttribute('aria-hidden', 'true');
-            ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
-            card.append(ripple);
+    for (const card of cont.children) {
+        const value = card.querySelector('.stat-value');
+        const previous = previousValues.get(card.dataset.statKey);
+        if (previous === undefined || !value || previous === value.textContent) continue;
+        if (effectsMode() === 'subtle') {
+            playEffect(value, [{ opacity: .45 }, { opacity: 1 }], 180);
+            continue;
         }
+        if (effectsMode() !== 'bold') continue;
+        const reel = document.createElement('span');
+        reel.className = 'stat-roll-window';
+        const oldValue = document.createElement('span');
+        oldValue.className = 'stat-roll-old stat-value';
+        oldValue.setAttribute('aria-hidden', 'true');
+        oldValue.textContent = previous;
+        value.replaceWith(reel);
+        reel.append(value, oldValue);
+        playEffect(oldValue, [{ transform: 'none' }, { transform: 'translateY(-110%)' }], 340);
+        playEffect(value, [{ transform: 'translateY(110%)' }, { transform: 'none' }], 340);
+        const roll = activeEffects.get(value);
+        const cleanup = () => {
+            if (reel.isConnected) reel.replaceWith(value);
+        };
+        roll?.finished.then(cleanup, cleanup);
+        if (!roll) cleanup();
     }
-
+    if (completion?.date !== selectedDate) return false;
+    const card = Array.from(cont.children).find(node => node.dataset.statKey === `habit:${completion.habitName}`);
+    const checkmark = card?.querySelector('.stat-status-dot.done');
+    if (!checkmark) return false;
+    const doneNames = new Set(hD.filter(item => item.date === selectedDate && item.performed).map(item => item.habit_name));
+    const allDone = isToday && hL.every(name => doneNames.has(name));
+    playHabitCompletion(card, checkmark, allDone);
+    return allDone;
 }
 
 function getPerformanceRange(range) {
@@ -1022,8 +1185,8 @@ async function toggleHabitForDate(habitName, date, nextDone, shortDate) {
     else h.push({ date, habit_name: habitName, performed: nextDone ? 1 : 0 });
     await setData('habit_history', h);
     await renderHabitTrackers();
-    await updateWeeklyInsights(nextDone && !wasDone ? {habitName, date} : null);
-    showToast(`${habitName} • ${nextDone ? 'Done' : 'Pending'} (${shortDate})`);
+    const allDone = await updateWeeklyInsights(nextDone && !wasDone ? {habitName, date} : null);
+    showToast(allDone ? '✓ All habits done!' : `${habitName} • ${nextDone ? 'Done' : 'Pending'} (${shortDate})`);
 }
 
 function openHabitContextMenu(habitName, anchorEl) {
@@ -1200,8 +1363,8 @@ async function renderHabitGraph(name) {
             else h.push({ date: s, habit_name: name, performed });
             await setData('habit_history', h);
             renderHabitGraph(name);
-            updateWeeklyInsights(performed ? {habitName: name, date: s} : null);
-            showToast(`${name} • ${s}`);
+            const allDone = await updateWeeklyInsights(performed ? {habitName: name, date: s} : null);
+            showToast(allDone ? '✓ All habits done!' : `${name} • ${s}`);
         };
         day.className = `habit-day ${done ? 'level-3' : 'level-0'}`; day.title = s;
         g.appendChild(day);
@@ -1248,11 +1411,14 @@ async function renderFoods() {
         .sort((a, b) => (usage[b.id] || 0) - (usage[a.id] || 0))
         .slice(0, 3);
 
-    const onAddFood = async (food) => {
+    const onAddFood = async (food, source) => {
+        const before = getSelectedFoodTotal();
         selectedFoods[food.id] = { ...food, servings: (selectedFoods[food.id]?.servings || 0) + 1 };
         const wasUsed = (usage[food.id] || 0) > 0;
         usage[food.id] = (usage[food.id] || 0) + 1;
         renderSelectedFoods();
+        const after = getSelectedFoodTotal();
+        playProteinLog(source, after - before, before < PROTEIN_GOAL && after >= PROTEIN_GOAL);
         await Promise.all([setData('food_usage_counts', usage), autosaveProteinEntry()]);
         if (!wasUsed) renderFoods();
     };
@@ -1273,7 +1439,7 @@ async function renderFoods() {
                 }
                 return;
             }
-            await onAddFood(food);
+            await onAddFood(food, box);
         };
         return box;
     };
@@ -1288,7 +1454,7 @@ async function renderFoods() {
             button.type = 'button';
             button.textContent = `+ ${food.name} · ${formatNumber(food.protein_per_serving)}g`;
             button.setAttribute('aria-label', `Add one serving of ${food.name} (${formatNumber(food.protein_per_serving)} grams of protein)`);
-            button.onclick = () => onAddFood(food);
+            button.onclick = () => onAddFood(food, button);
             buttons.append(button);
         }
         quick.append(buttons);
@@ -1358,9 +1524,8 @@ function renderSelectedFoods() {
     });
     total = roundTo2(total);
     el('protein-total-amount').textContent = `${formatNumber(total)}g`;
-    const goal = 150;
-    el('protein-remaining').textContent = total >= goal ? 'Goal reached' : `${formatNumber(goal - total)}g to go`;
-    const pct = Math.min((total / goal) * 100, 100);
+    el('protein-remaining').textContent = total >= PROTEIN_GOAL ? 'Goal reached' : `${formatNumber(PROTEIN_GOAL - total)}g to go`;
+    const pct = Math.min((total / PROTEIN_GOAL) * 100, 100);
     const ring = el('protein-ring-progress');
     const percentEl = el('protein-meter-percent');
     if (ring) {
@@ -1566,6 +1731,7 @@ async function setupRecipes() {
         if (control.disabled) return;
         control.disabled = true;
         try {
+            const before = getSelectedFoodTotal();
             const key = 'recipe:' + recipe.id;
             const existing = selectedFoods[key];
             selectedFoods[key] = existing
@@ -1575,6 +1741,8 @@ async function setupRecipes() {
                     protein_per_serving: roundTo2(recipe.ingredients.reduce((sum, item) => sum + item.servings * item.protein_per_serving, 0)),
                     servings: 1};
             renderSelectedFoods();
+            const after = getSelectedFoodTotal();
+            playProteinLog(control, after - before, before < PROTEIN_GOAL && after >= PROTEIN_GOAL);
             await autosaveProteinEntry();
             status.textContent = `Logged ${recipe.name}. You can adjust servings below.`;
         } finally {

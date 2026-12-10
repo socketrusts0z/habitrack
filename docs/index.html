@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=34">
+    <link rel="stylesheet" href="style.css?v=35">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -274,9 +274,17 @@
         <aside class="right-column">
             <section class="card settings-card mobile-tab-section" data-tab-panel="settings" aria-labelledby="settings-title">
                 <h2 id="settings-title" class="section-title">Settings</h2>
-                <section class="settings-appearance logo-spacing-option" aria-labelledby="appearance-title">
+                <section class="settings-appearance" aria-labelledby="appearance-title">
                     <h3 id="appearance-title">Appearance</h3>
-                    <label class="settings-toggle">
+                    <div class="settings-effects">
+                        <label for="effects-mode">Effects</label>
+                        <select id="effects-mode" class="search-bar">
+                            <option value="bold" selected>Bold</option>
+                            <option value="subtle">Subtle</option>
+                            <option value="off">Off</option>
+                        </select>
+                    </div>
+                    <label class="settings-toggle logo-spacing-option">
                         <input id="show-logo-spacing" type="checkbox" aria-controls="logo-spacing-settings">
                         <span>Show logo spacing control</span>
                     </label>
@@ -347,8 +355,8 @@
     <div id="delete-option" class="menu-option">Delete Habit</div>
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
-<script src="script.js?v=33"></script>
-<script src="mood.js?v=32"></script>
+<script src="script.js?v=35"></script>
+<script src="mood.js?v=35"></script>
 <script src="github-sync.js?v=22"></script>
 <script>
 if ("serviceWorker" in navigator) {
