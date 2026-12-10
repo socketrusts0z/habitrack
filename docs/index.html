@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f7f2ea">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=32">
+    <link rel="stylesheet" href="style.css?v=33">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -40,29 +40,44 @@
             </div>
         </details>
     </header>
-    <div class="dashboard-toolbar">
-        <div class="header-actions">
-            <div id="habit-create-panel" class="header-actions">
-                <input type="text" id="new-habit-name" aria-label="Habit name" placeholder="New habit name...">
-                <button type="button" id="create-habit" class="btn-primary">Create Habit</button>
-            </div>
-            <div class="header-icon-row">
-                <button id="habit-create-toggle" class="icon-toggle" type="button" aria-label="New habit" aria-controls="habit-create-panel" aria-expanded="true">
-                    <span aria-hidden="true">+</span>
+    <section class="insights-container">
+        <div class="header-actions-row">
+            <div class="summary-title-wrap">
+                <button id="performance-range-toggle" class="summary-title-btn" type="button">
+                    <span id="performance-title">Weekly</span> Summary
+                    <span class="summary-caret">▾</span>
                 </button>
-                <button id="theme-picker" class="theme-picker" type="button" aria-haspopup="dialog" aria-controls="theme-dialog">
-                    <span class="theme-swatch" aria-hidden="true"></span>
-                    <span id="theme-current">Light</span>
-                    <span aria-hidden="true">▾</span>
-                </button>
-                <div class="daily-date-inline">
-                    <span id="daily-date-display" class="daily-date-display"></span>
-                    <input type="date" id="date" class="daily-date-input" aria-label="Log date">
+                <div id="performance-range-menu" class="summary-menu hidden">
+                    <button type="button" class="summary-menu-item" data-range="weekly">Weekly</button>
+                    <button type="button" class="summary-menu-item" data-range="last30">Last 30 Days</button>
+                    <button type="button" class="summary-menu-item" data-range="calendar">Calendar Month</button>
+                    <button type="button" class="summary-menu-item" data-range="yearly">Yearly</button>
                 </div>
-                <button id="jump-to-today" class="quick-today-btn" type="button">Today</button>
+            </div>
+            <div class="header-actions">
+                <div id="habit-create-panel" class="header-actions">
+                    <input type="text" id="new-habit-name" aria-label="Habit name" placeholder="New habit name...">
+                    <button type="button" id="create-habit" class="btn-primary">Create Habit</button>
+                </div>
+                <div class="header-icon-row">
+                    <button id="habit-create-toggle" class="icon-toggle" type="button" aria-label="New habit" aria-controls="habit-create-panel" aria-expanded="true">
+                        <span aria-hidden="true">+</span>
+                    </button>
+                    <button id="theme-picker" class="theme-picker" type="button" aria-haspopup="dialog" aria-controls="theme-dialog">
+                        <span class="theme-swatch" aria-hidden="true"></span>
+                        <span id="theme-current">Light</span>
+                        <span aria-hidden="true">▾</span>
+                    </button>
+                    <div class="daily-date-inline">
+                        <span id="daily-date-display" class="daily-date-display"></span>
+                        <input type="date" id="date" class="daily-date-input" aria-label="Log date">
+                    </div>
+                    <button id="jump-to-today" class="quick-today-btn" type="button">Today</button>
+                </div>
             </div>
         </div>
-    </div>
+        <div id="habit-success-rates" class="insights-grid"></div>
+    </section>
 
     <nav class="mobile-tabs" aria-label="Dashboard Sections">
         <button type="button" class="mobile-tab-btn active" data-tab="today">Today</button>
@@ -73,18 +88,6 @@
 
     <div class="dashboard-grid">
         <main class="left-column">
-            <section class="card daily-habits mobile-tab-section" data-tab-panel="today" aria-labelledby="daily-habits-title">
-                <div class="daily-habits-heading">
-                    <div>
-                        <time id="daily-progress-date"></time>
-                        <h2 id="daily-habits-title">Today’s habits</h2>
-                    </div>
-                    <p id="daily-progress-label" role="status"></p>
-                </div>
-                <progress id="daily-habit-progress" value="0" max="1" aria-label="Habit completion"></progress>
-                <ul id="daily-habit-list" class="daily-habit-list"></ul>
-            </section>
-
             <section class="card mobile-tab-section" data-tab-panel="today" aria-labelledby="mood-check-in-title">
                 <div class="mood-heading">
                     <h2 id="mood-check-in-title" class="section-title">Mood check-in</h2>
@@ -169,22 +172,6 @@
                 <div class="selection-box">
                     <ul id="selected-foods-list"></ul>
                 </div>
-            </section>
-
-            <section class="insights-container mobile-tab-section" data-tab-panel="trends" aria-label="Performance summary">
-                <div class="summary-title-wrap">
-                    <button id="performance-range-toggle" class="summary-title-btn" type="button">
-                        <span id="performance-title">Weekly</span> Summary
-                        <span class="summary-caret">▾</span>
-                    </button>
-                    <div id="performance-range-menu" class="summary-menu hidden">
-                        <button type="button" class="summary-menu-item" data-range="weekly">Weekly</button>
-                        <button type="button" class="summary-menu-item" data-range="last30">Last 30 Days</button>
-                        <button type="button" class="summary-menu-item" data-range="calendar">Calendar Month</button>
-                        <button type="button" class="summary-menu-item" data-range="yearly">Yearly</button>
-                    </div>
-                </div>
-                <div id="habit-success-rates" class="insights-grid"></div>
             </section>
 
             <section class="card mobile-tab-section" data-tab-panel="trends" aria-labelledby="mood-trends-title">
@@ -360,7 +347,7 @@
     <div id="delete-option" class="menu-option">Delete Habit</div>
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
-<script src="script.js?v=32"></script>
+<script src="script.js?v=33"></script>
 <script src="mood.js?v=32"></script>
 <script src="github-sync.js?v=22"></script>
 <script>

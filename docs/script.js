@@ -1,6 +1,5 @@
 let selectedFoods = {}, habitToDelete = null, activeHabitName = null, lastMenuAnchorRect = null, proteinGraphSelectedDate = null;
 const EMOJI_OPTIONS = ['💧','🏃','🧘','📖','🥗','😴','🏋️','🧠','📝','🧹','🧑‍💻','🦷','🍵','🚶','🎧','🪴','🎯','🛌','🧴','🧊','🚰','🍎','🌞','🧘‍♂️','🧘‍♀️','🧠'];
-const dailyDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const DEFAULT_FOODS = [{ id: 101, name: 'Egg', protein_per_serving: 6 }, { id: 102, name: 'Whey Protein', protein_per_serving: 25 }];
 const el = (id) => document.getElementById(id);
 const setAttrs = (node, attrs) => Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
@@ -107,7 +106,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const perfRange = await getData('performance_range');
     if (!perfRange || Array.isArray(perfRange)) await setData('performance_range', 'weekly');
     const habitCreateOpen = await getData('habit_create_open');
-    if (habitCreateOpen !== true) {
+    if (habitCreateOpen === false) {
         el('habit-create-panel').classList.add('habit-create-hidden');
         el('habit-create-toggle').setAttribute('aria-expanded', 'false');
     }
@@ -598,10 +597,6 @@ function updateDailyDateDisplay() {
     const value = input.value || getLocalDateString();
     const parts = value.split('-');
     label.textContent = parts.length === 3 ? `${parts[1]}/${parts[2]}` : value;
-    const progressDate = el('daily-progress-date');
-    progressDate.dateTime = value;
-    progressDate.textContent = dailyDateFormat.format(new Date(`${value}T00:00:00`));
-    el('daily-habits-title').textContent = value === getLocalDateString() ? 'Today’s habits' : 'Daily habits';
     updateTodayTabLabel(value);
 }
 
@@ -925,82 +920,53 @@ async function updateWeeklyInsights(completion = null) {
     const cont = el('habit-success-rates');
     if (!cont) return;
     const { label, days, dates } = getPerformanceRange(range);
+    const selectedDate = el('date')?.value || getLocalDateString();
+    const shortDate = selectedDate.split('-').length === 3 ? `${selectedDate.split('-')[1]}/${selectedDate.split('-')[2]}` : selectedDate;
+    const isToday = selectedDate === getLocalDateString();
     el('performance-title').textContent = label;
-    const [protein, history, lists, icons] = await Promise.all([
+    const [pD, hD, lists, icons] = await Promise.all([
         getData('protein_intake'),
         getData('habit_history'),
         getHabitLists(),
         getHabitIcons()
     ]);
-    const hidden = new Set(lists.hidden);
-    const habits = lists.habits.filter(name => !hidden.has(name));
-    const periodDates = new Set(dates);
-    const avgProtein = protein.filter(entry => periodDates.has(entry.date))
-        .reduce((total, entry) => total + entry.protein_grams, 0) / days;
-    const summaries = habits.map(name => {
-        const done = history.filter(entry => entry.habit_name === name && periodDates.has(entry.date) && entry.performed).length;
-        return { label: icons[name] ? `${icons[name]} ${name}` : name, value: `${Math.round(done / days * 100)}%`, ...getHabitStreaks(history, name) };
-    });
-    summaries.unshift({ label: 'Avg Protein', value: `${Math.round(avgProtein)}g` });
-    cont.replaceChildren(...summaries.map(({ label, value, streak, pb }) => {
-        const card = document.createElement('div');
-        card.className = 'stat-card';
-        card.innerHTML = `<span class="stat-label">${escapeHtml(label)}</span><div class="stat-main"><span class="stat-value">${value}</span>${streak ? `<span class="stat-streak">🔥${streak}</span>` : ''}</div>${pb ? `<div class="stat-pb">Best: ${pb}</div>` : ''}`;
-        return card;
-    }));
-    renderDailyHabits(habits, history, icons, completion);
-}
-
-function renderDailyHabits(habits, history, icons, completion) {
-    const date = el('date').value;
-    const isToday = date === getLocalDateString();
-    const done = new Set(history.filter(entry => entry.date === date && entry.performed).map(entry => entry.habit_name));
-    const count = habits.filter(name => done.has(name)).length;
-    const progress = el('daily-habit-progress');
-    const text = habits.length ? `${count} of ${habits.length} done` : 'No habits to log';
-    const status = el('daily-progress-label');
-    if (status.textContent !== text) status.textContent = text;
-    progress.max = habits.length || 1;
-    progress.value = count;
-    progress.hidden = !habits.length;
-
-    const list = el('daily-habit-list');
-    const existing = new Map(Array.from(list.children, row => [row.dataset.habit, row]));
-    for (const name of habits) {
-        let row = existing.get(name);
-        existing.delete(name);
-        if (!row) {
-            row = document.createElement('li');
-            row.className = 'daily-habit-row';
-            row.dataset.habit = name;
-            row.innerHTML = '<button class="daily-habit-toggle" type="button"><span class="stat-status-dot" aria-hidden="true">✓</span><span class="daily-habit-name"></span></button><button class="stat-menu-btn" type="button">⋮</button>';
-            list.append(row);
-        }
-        const label = icons[name] ? `${icons[name]} ${name}` : name;
-        const toggle = row.querySelector('.daily-habit-toggle');
-        const checkmark = row.querySelector('.stat-status-dot');
-        const menu = row.querySelector('.stat-menu-btn');
-        toggle.querySelector('.daily-habit-name').textContent = label;
-        toggle.setAttribute('aria-pressed', done.has(name));
-        checkmark.classList.toggle('done', done.has(name));
-        toggle.onclick = () => toggleHabitForDate(name, date);
-        menu.setAttribute('aria-label', `Manage ${name}`);
-        menu.onclick = event => {
-            event.stopPropagation();
-            openHabitContextMenu(name, menu);
-        };
-        if (completion?.date !== date || completion.habitName !== name || window.matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
+    const existingCards = new Map(Array.from(cont.children, (card) => [card.dataset.statKey, card]));
+    const hiddenSet = new Set(lists.hidden);
+    const hL = lists.habits.filter(h => !hiddenSet.has(h));
+    const avgP = pD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.protein_grams, 0) / days;
+    updateStatCard(cont, existingCards, "Avg Protein", `${Math.round(avgP)}g`);
+    for (const h of hL) {
+        const done = hD.filter(d => d.habit_name === h && dates.includes(d.date) && d.performed).length;
+        const doneForSelectedDate = !!hD.find(d => d.habit_name === h && d.date === selectedDate && d.performed);
+        const { streak, pb } = getHabitStreaks(hD, h);
+        const emoji = icons[h] ? `${icons[h]} ` : '';
+        updateStatCard(
+            cont,
+            existingCards,
+            h,
+            `${Math.round((done / days) * 100)}%`,
+            streak,
+            pb,
+            `${emoji}${h}`,
+            { habitName: h, isDone: doneForSelectedDate, selectedDate, shortDate, isToday }
+        );
+    }
+    existingCards.forEach(card => card.remove());
+    if (completion?.date === selectedDate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const card = Array.from(cont.children).find(node => node.dataset.statKey === `habit:${completion.habitName}`);
+        const checkmark = card?.querySelector('.stat-status-dot.done');
+        if (!checkmark) return;
         checkmark.classList.add('habit-check-pop');
-        checkmark.addEventListener('animationend', () => checkmark.classList.remove('habit-check-pop'), { once: true });
-        if (isToday && count === habits.length) {
+        const doneNames = new Set(hD.filter(item => item.date === selectedDate && item.performed).map(item => item.habit_name));
+        if (isToday && hL.every(name => doneNames.has(name))) {
             const ripple = document.createElement('span');
             ripple.className = 'habit-finish-ripple';
             ripple.setAttribute('aria-hidden', 'true');
             ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
-            row.append(ripple);
+            card.append(ripple);
         }
     }
-    existing.forEach(row => row.remove());
+
 }
 
 function getPerformanceRange(range) {
@@ -1048,21 +1014,16 @@ function getHabitStreaks(history, name, today = new Date()) {
     return { streak, pb };
 }
 
-let pendingHabitToggle = Promise.resolve();
-
-function toggleHabitForDate(name, date) {
-    pendingHabitToggle = pendingHabitToggle.then(async () => {
-        const history = await getData('habit_history');
-        const entry = history.find(item => item.habit_name === name && item.date === date);
-        const performed = entry?.performed ? 0 : 1;
-        if (entry) entry.performed = performed;
-        else history.push({ date, habit_name: name, performed });
-        await setData('habit_history', history);
-        await renderHabitGraph(name);
-        await updateWeeklyInsights(performed ? { habitName: name, date } : null);
-        showToast(`${name} • ${performed ? 'Done' : 'Pending'} (${formatDateShort(date)})`);
-    }).catch(() => showToast('Unable to update habit'));
-    return pendingHabitToggle;
+async function toggleHabitForDate(habitName, date, nextDone, shortDate) {
+    const h = await getData('habit_history');
+    const idx = h.findIndex((entry) => entry.habit_name === habitName && entry.date === date);
+    const wasDone = Boolean(h[idx]?.performed);
+    if (idx > -1) h[idx].performed = nextDone ? 1 : 0;
+    else h.push({ date, habit_name: habitName, performed: nextDone ? 1 : 0 });
+    await setData('habit_history', h);
+    await renderHabitTrackers();
+    await updateWeeklyInsights(nextDone && !wasDone ? {habitName, date} : null);
+    showToast(`${habitName} • ${nextDone ? 'Done' : 'Pending'} (${shortDate})`);
 }
 
 function openHabitContextMenu(habitName, anchorEl) {
@@ -1076,6 +1037,53 @@ function openHabitContextMenu(habitName, anchorEl) {
     const left = Math.max(8, r.right + window.scrollX - m.width);
     const top = r.bottom + window.scrollY + 6;
     menu.style.cssText = `top:${top}px;left:${left}px;`;
+}
+
+function updateStatCard(cont, existingCards, title, val, streak = 0, pb = 0, displayTitle = null, toggleMeta = null) {
+    const key = `${toggleMeta ? 'habit' : 'metric'}:${title}`;
+    let c = existingCards.get(key);
+    existingCards.delete(key);
+    if (!c) {
+        c = document.createElement('div');
+        c.className = 'stat-card';
+        c.dataset.statKey = key;
+        cont.appendChild(c);
+    }
+    const label = displayTitle || title;
+    c.innerHTML = `<div class="stat-label-row"><span class="stat-label">${escapeHtml(label)}</span>${toggleMeta ? `<div class="stat-label-actions"><button type="button" class="stat-menu-btn" aria-label="Habit menu">⋮</button><span class="stat-status-dot ${toggleMeta.isDone ? 'done' : ''}" aria-hidden="true">✓</span></div>` : ''}</div><div class="stat-main"><span class="stat-value">${val}</span>${streak ? `<span class="stat-streak">🔥${streak}</span>` : ''}</div>${pb ? `<div class="stat-pb">Best: ${pb}</div>` : ''}`;
+    if (!toggleMeta) {
+        c.classList.remove('habit-toggle-card');
+        c.classList.remove('habit-toggle-done');
+        c.removeAttribute('role');
+        c.removeAttribute('tabindex');
+        c.removeAttribute('aria-label');
+        c.removeAttribute('aria-pressed');
+        c.onclick = null;
+        c.onkeydown = null;
+        return;
+    }
+    c.classList.add('habit-toggle-card');
+    c.classList.toggle('habit-toggle-done', !!toggleMeta.isDone);
+    c.setAttribute('role', 'button');
+    c.setAttribute('tabindex', '0');
+    c.setAttribute('aria-pressed', toggleMeta.isDone ? 'true' : 'false');
+    c.setAttribute('aria-label', `${label}. ${toggleMeta.isDone ? 'Done' : 'Pending'} for ${toggleMeta.isToday ? 'today' : toggleMeta.shortDate}.`);
+    const onToggle = () => toggleHabitForDate(toggleMeta.habitName, toggleMeta.selectedDate, !toggleMeta.isDone, toggleMeta.shortDate);
+    c.onclick = onToggle;
+    const menuBtn = c.querySelector('.stat-menu-btn');
+    if (menuBtn) {
+        menuBtn.onclick = (e) => {
+            e.stopPropagation();
+            openHabitContextMenu(toggleMeta.habitName, menuBtn);
+        };
+        menuBtn.onkeydown = (e) => e.stopPropagation();
+    }
+    c.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggle();
+        }
+    };
 }
 
 async function renderGraph() {
@@ -1184,7 +1192,17 @@ async function renderHabitGraph(name) {
         const s = displayDates[i];
         const done = hist.find(x => x.habit_name === name && x.date === s)?.performed;
         const day = document.createElement('div');
-        day.onclick = () => toggleHabitForDate(name, s);
+        day.onclick = async () => {
+            const h = await getData('habit_history');
+            const entry = h.find(item => item.habit_name === name && item.date === s);
+            const performed = entry?.performed ? 0 : 1;
+            if (entry) entry.performed = performed;
+            else h.push({ date: s, habit_name: name, performed });
+            await setData('habit_history', h);
+            renderHabitGraph(name);
+            updateWeeklyInsights(performed ? {habitName: name, date: s} : null);
+            showToast(`${name} • ${s}`);
+        };
         day.className = `habit-day ${done ? 'level-3' : 'level-0'}`; day.title = s;
         g.appendChild(day);
     }
