@@ -169,7 +169,7 @@ body {
 .stat-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .stat-value { font-size: 20px; font-weight: 700; color: var(--text-main); }
     .stat-streak { font-size: 14px; font-weight: 600; color: var(--primary); }
-    .stat-pb { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-weight: 500; }
+    .stat-pb { font-size: 11px; color: var(--text-muted); font-weight: 500; }
     
 .dashboard-grid { display: grid; grid-template-columns: 1fr 320px; gap: 1.5rem; margin-top: 0; min-width: 0; }
 .mobile-tabs { display: none; }
@@ -890,7 +890,7 @@ button, input, textarea, select { font-family: inherit; }
     box-shadow: var(--shadow);
 }
 .stat-label { color: var(--text-main); letter-spacing: -.02em; font-size: .96rem; line-height: 1.25; font-weight: 680; text-transform: none; }
-.stat-main { align-items: center; gap: 5px; }
+.stat-main { gap: 5px; }
 .stat-value { font-size: 1.34rem; letter-spacing: -.05em; margin-right: auto; }
 .stat-card:not(.habit-toggle-card) { order: 1; }
 .stat-card:not(.habit-toggle-card) .stat-value { font-size: 1.65rem; }
@@ -899,7 +899,11 @@ button, input, textarea, select { font-family: inherit; }
 .stat-status-dot { width: 26px; height: 26px; border-width: 2px; }
 .stat-status-dot svg, .mobile-tabs svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .stat-status-dot path { stroke-width: 3; stroke-dasharray: 1; }
-.stat-streak, .stat-pb { font-size: .7rem; }
+.stat-streak, .stat-pb {
+    font-size: .7rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
 .week-bars { margin-top: auto; display: flex; gap: 4px; }
 .week-bars i { height: 5px; border-radius: 5px; flex: 1; background: var(--border); }
 .week-bars .filled, .color-wave { background: var(--accent); }
