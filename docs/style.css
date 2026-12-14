@@ -807,3 +807,175 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
     cursor: pointer;
 }
 .protein-quick-buttons button:hover { border-color: var(--primary); }
+
+@font-face {
+    font-family: Inter;
+    src: url("inter-latin-wght-normal.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+body { font-family: Inter, system-ui, sans-serif; }
+button, input, textarea, select { font-family: inherit; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+.app-masthead { flex-wrap: wrap; }
+.daily-tools { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+.day-hero {
+    --glow: #bdff92;
+    --forest: #103d34;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: auto 1fr minmax(330px, 42%);
+    align-items: center;
+    gap: 24px;
+    padding: 26px 32px;
+    border-radius: 26px;
+    background: linear-gradient(115deg, var(--forest) 27%, color-mix(in srgb, var(--forest) 64%, var(--primary)));
+    color: white;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    margin-bottom: 24px;
+}
+[data-theme="ocean"] .day-hero { --forest: #11375c; --glow: #80f3f4; }
+[data-theme="orchid"] .day-hero { --forest: #402249; --glow: #ffb9ef; }
+[data-theme="terracotta"] .day-hero { --forest: #592b21; --glow: #ffd393; }
+[data-theme="midnight"] .day-hero { --forest: #171f41; --glow: #95dfff; }
+.contours { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; fill: none; stroke: var(--glow); opacity: .12; }
+.day-ring { grid-area: 1/1; width: 132px; display: grid; place-items: center; }
+.day-ring > * { grid-area: 1/1; }
+.day-ring svg { width: 100%; fill: none; stroke-width: 10; transform: rotate(-90deg); }
+#day-arc { stroke: var(--glow); transition: stroke-dashoffset .6s cubic-bezier(.2,.8,.25,1); }
+#day-percent { font-size: 1.85rem; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.day-copy { line-height: 1.3; }
+#day-date { font-size: .78rem; font-weight: 650; color: var(--glow); }
+#day-title { margin: 7px 0; font-size: clamp(1.65rem, 3vw, 2.35rem); letter-spacing: -.055em; transform-origin: left; }
+#day-count { font-size: .94rem; }
+#day-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+#day-week button {
+    display: grid; justify-items: center; gap: 6px;
+    font-size: 1rem; font-weight: 690; color: inherit;
+    border: none; background: #ffffff0f; border-radius: 16px;
+    padding: 12px 0; cursor: pointer; transition: background .2s, color .2s;
+}
+#day-week button span { font-size: .7rem; font-weight: 520; opacity: .85; }
+#day-week button::after {
+    content: ""; width: 55%; height: 3px; border-radius: 4px;
+    background: linear-gradient(90deg, currentColor calc(var(--ratio) * 100%), transparent 0), #9995;
+}
+#day-week button:disabled { opacity: .5; cursor: default; }
+#day-week button:focus-visible { outline-color: white; }
+#day-week button[aria-pressed=true] { background: var(--glow); color: var(--forest); }
+.insights-container { padding: 0; border: none; background: transparent; margin-bottom: 20px; }
+.insights-grid { grid-template-columns: repeat(auto-fit, minmax(174px, 1fr)); }
+#habit-create-toggle { background: var(--primary); color: var(--on-primary); border-radius: 50%; width: 40px; height: 40px; font-size: 24px; }
+.stat-card, .card { border-color: color-mix(in srgb, var(--border) 70%, transparent); border-radius: 19px; }
+.stat-card { gap: 8px; padding: 15px; transition: background .22s, transform .16s; }
+.stat-card.habit-toggle-card.habit-toggle-done {
+    background: color-mix(in srgb, var(--accent) 9%, var(--card-bg));
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+    box-shadow: var(--shadow);
+}
+.stat-label { color: var(--text-main); letter-spacing: -.02em; font-size: .96rem; line-height: 1.25; font-weight: 680; text-transform: none; }
+.stat-main { align-items: center; gap: 5px; }
+.stat-value { font-size: 1.34rem; letter-spacing: -.05em; margin-right: auto; }
+.stat-card:not(.habit-toggle-card) { order: 1; }
+.stat-card:not(.habit-toggle-card) .stat-value { font-size: 1.65rem; }
+.habit-symbol { display: grid; place-items: center; border-radius: 12px; width: 36px; height: 36px; font-size: 19px; font-weight: 750; background: color-mix(in srgb, var(--accent) 19%, var(--card-bg)); }
+.stat-menu-btn { width: 32px; height: 36px; font-size: 20px; background: transparent; border: none; }
+.stat-status-dot { width: 26px; height: 26px; border-width: 2px; }
+.stat-status-dot svg, .mobile-tabs svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stat-status-dot path { stroke-width: 3; stroke-dasharray: 1; }
+.stat-streak, .stat-pb { font-size: .7rem; }
+.week-bars { margin-top: auto; display: flex; gap: 4px; }
+.week-bars i { height: 5px; border-radius: 5px; flex: 1; background: var(--border); }
+.week-bars .filled, .color-wave { background: var(--accent); }
+.color-wave { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.graph-day, .habit-day { border-radius: 3.5px; }
+#protein-trend-svg { touch-action: pan-y; }
+.section-title { letter-spacing: -.035em; }
+.mood-cycle[data-period=overnight] { --period: #797dea; }
+.mood-cycle[data-period=morning] { --period: #ff966f; }
+.mood-cycle[data-period=afternoon] { --period: #ffc52d; }
+.mood-cycle[data-period=evening] { --period: #b375ef; }
+.mood-cycle { transition: background-color .25s; border-radius: 16px; }
+.mood-cycle:is(:not([data-level]), [data-level=""]) { background: color-mix(in srgb, var(--period) 14%, var(--card-bg)); }
+.splash-content { width: min(94%, 400px); border: 1px solid var(--border); background: var(--card-bg); box-shadow: var(--shadow); border-radius: 28px; }
+.splash-content h1 { letter-spacing: -.055em; line-height: 1.12; }
+.splash-action input { padding: 14px; background: var(--bg); border: 1px solid var(--border); color: var(--text-main); font-size: 1rem; border-radius: 12px; }
+@keyframes reveal-theme { from { clip-path: circle(0 at var(--origin)); } to { clip-path: circle(150vmax at var(--origin)); } }
+::view-transition-new(root) { animation: reveal-theme .52s ease-out; mix-blend-mode: normal; }
+::view-transition-old(root) { animation: none; }
+@keyframes appear { from { opacity: 0; translate: 0 12px; } }
+[data-effects=bold] .stat-card, #quick-sheet[open] { animation: appear .32s ease-out; }
+@media (hover: hover) {
+    .habit-toggle-card:hover { transform: translateY(-3px); }
+    #day-week button:enabled:hover { box-shadow: inset 0 0 0 1px white; }
+}
+.habit-toggle-card:active, button:active { transform: scale(.96); }
+#quick-sheet { background: var(--card-bg); color: var(--text-main); border: none; border-radius: 24px 24px 0 0; width: min(100%, 500px); margin: auto auto 0; padding: 20px 20px max(24px, env(safe-area-inset-bottom)); }
+#quick-sheet::backdrop { background: #0c211d66; backdrop-filter: blur(6px); }
+#quick-sheet h2 { margin: 0 0 16px; }
+#quick-sheet button { background: var(--surface); border: 0; color: inherit; padding: 14px; font-size: 1rem; border-radius: 14px; font-weight: 600; cursor: pointer; }
+#quick-sheet [data-target] { width: 100%; margin-top: 5px; text-align: left; }
+#sheet-close { float: right; }
+@media (max-width: 980px) {
+    .app-container { padding-bottom: calc(105px + env(safe-area-inset-bottom)); }
+    :root[data-tab]:not([data-tab=today]) :is(.day-hero, .insights-container) { display: none; }
+    .mobile-tabs {
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; padding: 0;
+        position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+        width: min(94%, 460px); height: 68px; align-items: center; z-index: 100;
+        background: color-mix(in srgb, var(--card-bg) 88%, transparent);
+        backdrop-filter: blur(22px); border: 1px solid var(--border); border-radius: 26px;
+        box-shadow: 0 8px 36px #071f2729; margin: 0;
+    }
+    .mobile-tabs::before { content: ""; position: absolute; inset: 5px auto 5px 0; width: 20%; background: var(--surface); border-radius: 21px; transform: translateX(calc(100% * var(--slot))) scaleX(.93); transition: transform .38s cubic-bezier(.22,.84,.35,1.15); z-index: -1; }
+    .mobile-tab-btn, .mobile-tab-btn.active { background: none; color: var(--text-muted); border: 0; min-width: 0; font-size: .69rem; display: grid; justify-items: center; gap: 4px; padding: 6px 0; }
+    .mobile-tab-btn.active { color: var(--primary); }
+    #quick-add { width: 48px; height: 48px; place-self: center; border-radius: 18px; color: var(--on-primary); background: var(--primary); border: none; font-size: 28px; cursor: pointer; }
+    #toast-container { bottom: calc(88px + env(safe-area-inset-bottom)); }
+    .day-hero { grid-template-columns: 1fr auto; gap: 16px; padding: 20px; }
+    .day-ring { grid-area: 1/2; width: 106px; }
+    #day-week { grid-column: 1/-1; }
+    #day-week button { padding: 9px 0; }
+    #day-percent { font-size: 1.45rem; }
+    .header-actions-row { flex-direction: row; align-items: center; flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+    .app-masthead { gap: 6px; }
+    .app-masthead h1 { font-size: 1.1rem; }
+    .daily-tools { gap: 5px; }
+    #theme-current { display: none; }
+    .header-actions-row > .header-actions { width: auto; flex-direction: row; }
+    .header-actions-row:has(#habit-create-panel:not(.habit-create-hidden)) > .header-actions { width: 100%; flex-wrap: nowrap; align-items: center; }
+    #habit-create-panel { margin: 0; }
+    .header-actions .header-icon-row { width: auto; }
+    .insights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .stat-card { padding: 12px; }
+    .stat-label-actions { gap: 0; }
+    .stat-value { font-size: 1.12rem; }
+    #day-title { font-size: clamp(1.25rem, 6.2vw, 1.8rem); }
+    #day-count { font-size: .82rem; }
+    .day-hero { padding: 16px; gap: 12px; }
+    .day-ring { width: 24vw; max-width: 108px; }
+    #day-percent { font-size: 5vw; }
+    .mood-slot-title { font-size: .66rem; }
+    .mood-slot { min-width: 0; }
+    .mood-cycle { min-width: 0; padding-inline: 0; }
+}
+.habit-symbol svg { fill: none; stroke: currentColor; stroke-width: 2; width: 22px; stroke-linejoin: round; }
+#trend-summary { font-weight: 650; font-size: .88rem; margin-top: 12px; }
+.toast { border-radius: 16px; box-shadow: var(--shadow); }
+.toast button { margin-left: 12px; pointer-events: auto; background: transparent; border: none; color: #bdff92; font-weight: 700; padding: 6px; cursor: pointer; }
+@media (max-width: 600px) {
+    .insights-grid:has(> :last-child:nth-child(odd)) .stat-card:not(.habit-toggle-card) {
+        grid-column: 1/-1; flex-direction: row; align-items: center; gap: 12px; min-height: 0;
+    }
+    .stat-card:not(.habit-toggle-card) .stat-main { margin-left: auto; }
+}
+@media (max-width: 360px) {
+    .app-mark { display: none; }
+    .app-masthead h1 { font-size: 1rem; }
+    .daily-tools .daily-date-inline { min-width: 48px; padding: 0 4px; }
+    .quick-today-btn { padding: 0 8px; }
+}

@@ -57,7 +57,7 @@ for (const build of ['docs', 'pwa']) {
     });
 
     test(`${build}: week pickers use the ISO week year`, () => {
-        const context = vm.createContext({ document: { addEventListener() {} } });
+        const context = vm.createContext({ window: { matchMedia: () => ({ matches: false }) }, document: { addEventListener() {} } });
         vm.runInContext(source, context);
         const dates = vm.runInContext(`[
             getWeekValue(new Date(2021, 0, 1)),
@@ -73,3 +73,31 @@ for (const build of ['docs', 'pwa']) {
         }
     });
 }
+
+test('daily progress counts unique visible habits for the selected date and handles empty lists', () => {
+    const source = readFileSync(join(__dirname, '../docs/script.js'), 'utf8');
+    const nodes = new Map();
+    const element = () => ({
+        children: [], style: { setProperty() {} },
+        setAttribute() {}, append(child) { this.children.push(child); }
+    });
+    const el = id => {
+        if (!nodes.has(id)) nodes.set(id, element());
+        return nodes.get(id);
+    };
+    const context = vm.createContext({
+        document: { getElementById: el, createElement: element, addEventListener() {} },
+        window: { matchMedia: () => ({ matches: false }) }
+    });
+    vm.runInContext(source, context);
+    const date = '2024-02-29';
+    const history = ['Read', 'Read', 'Hidden'].map(habit_name => ({ habit_name, date, performed: 1 }));
+    history.push({ habit_name: 'Walk', date: '2024-02-28', performed: 1 });
+    context.renderDay(date, ['Read', 'Walk'], history);
+    assert.equal(el('day-percent').textContent, '50%');
+    context.renderDay(date, ['Read'], history);
+    assert.equal(el('day-title').textContent, 'Perfect day!');
+    context.renderDay(date, [], history);
+    assert.equal(el('day-percent').textContent, '0%');
+    assert.equal(el('day-week').children.length, 7);
+});

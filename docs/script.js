@@ -108,7 +108,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const perfRange = await getData('performance_range');
     if (!perfRange || Array.isArray(perfRange)) await setData('performance_range', 'weekly');
     const habitCreateOpen = await getData('habit_create_open');
-    if (habitCreateOpen === false) {
+    if (habitCreateOpen !== true) {
         el('habit-create-panel').classList.add('habit-create-hidden');
         el('habit-create-toggle').setAttribute('aria-expanded', 'false');
     }
@@ -140,6 +140,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     await setupRecipes();
     setupWeekPickerTapSupport();
     await setupMobileTabs();
+    setupQuickAdd();
     setupGridHaptics();
     observeChartWidth('protein-trend-svg', renderProteinTrendChart);
 });
@@ -152,6 +153,85 @@ async function refreshDashboard() {
     await updateWeeklyInsights();
     await renderProteinTrendChart();
     await loadSnippet();
+}
+
+function renderDay(selectedDate, habits, history, completion) {
+    const selected = new Date(selectedDate + 'T12:00:00');
+    const today = getLocalDateString();
+    const recent = addDays(new Date(), -6);
+    const start = selectedDate >= getLocalDateString(recent) && selectedDate <= today
+        ? recent : addDays(selected, -((selected.getDay() + 6) % 7));
+    const visible = new Set(habits);
+    const byDate = new Map();
+    for (const entry of history) {
+        if (!entry.performed || !visible.has(entry.habit_name)) continue;
+        if (!byDate.has(entry.date)) byDate.set(entry.date, new Set());
+        byDate.get(entry.date).add(entry.habit_name);
+    }
+    const count = byDate.get(selectedDate)?.size || 0;
+    const perfect = count > 0 && count === habits.length;
+    const percent = habits.length ? Math.round(count * 100 / habits.length) : 0;
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const heading = perfect ? 'Perfect day!' : selectedDate === today ? greeting : 'Daily progress';
+    el('day-date').textContent = selected.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+    el('day-title').textContent = heading;
+    el('day-count').textContent = habits.length ? `${count} of ${habits.length} habits complete` : 'Add a habit to start tracking';
+    el('day-percent').textContent = percent + '%';
+    el('day-arc').style.strokeDashoffset = 100 - percent;
+    if (completion?.date === selectedDate && effectsMode() === 'bold') {
+        playEffect(el('day-percent'), [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 360);
+        if (perfect) playEffect(el('day-title'), [{ scale: .88 }, { scale: 1.05 }, { scale: 1 }], 540);
+    }
+    const week = el('day-week');
+    const keys = [];
+    for (let i = 0; i < 7; i++) {
+        const date = addDays(start, i);
+        const key = getLocalDateString(date);
+        keys.push(key);
+        let button = week.children[i];
+        if (!button) {
+            button = document.createElement('button');
+            week.append(button);
+        }
+        const done = byDate.get(key)?.size || 0;
+        button.innerHTML = `<span>${date.toLocaleDateString(undefined, { weekday: 'short' })}</span>${date.getDate()}`;
+        button.disabled = key > today;
+        button.setAttribute('aria-label', `${date.toDateString()}, ${done} of ${habits.length} habits complete`);
+        button.setAttribute('aria-pressed', key === selectedDate);
+        button.style.setProperty('--ratio', habits.length ? done / habits.length : 0);
+        button.onclick = () => selectDashboardDate(key);
+    }
+    return keys.map(key => byDate.get(key));
+}
+
+function setupQuickAdd() {
+    const sheet = el('quick-sheet');
+    el('quick-add').onclick = () => sheet.showModal();
+    el('sheet-close').onclick = () => sheet.close();
+    sheet.onclick = event => {
+        if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) sheet.close();
+        const id = event.target.dataset.target;
+        if (!id) return;
+        sheet.close();
+        const tab = id === 'snippet-input' ? 'notes' : 'today';
+        document.querySelector(`[data-tab="${tab}"]`).click();
+        if (id === 'new-habit-name' && el('habit-create-panel').classList.contains('habit-create-hidden')) {
+            el('habit-create-toggle').click();
+        }
+        if (id === 'snippet-input') {
+            if (el('snippet-body').classList.contains('collapsed')) el('toggle-snippet-collapse').click();
+            toggleSnippet(false);
+        }
+        const target = id === 'mood-options' ? document.querySelector('.mood-cycle[aria-current="time"]') || document.querySelector('.mood-cycle') : el(id);
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center', behavior: effectsMode() === 'off' ? 'instant' : 'smooth' });
+    };
+    let startY;
+    sheet.ontouchstart = e => { startY = e.touches[0].clientY; };
+    sheet.ontouchend = e => {
+        if (e.changedTouches[0].clientY - startY > 75) sheet.close();
+    };
 }
 
 async function setupMobileTabs() {
@@ -171,6 +251,10 @@ async function setupMobileTabs() {
 
     const mql = window.matchMedia('(max-width: 980px)');
     const applyTab = (tab, persist = true) => {
+        const index = buttons.findIndex(button => button.dataset.tab === tab);
+        const direction = index - buttons.findIndex(button => button.dataset.tab === activeTab);
+        document.documentElement.dataset.tab = tab;
+        document.querySelector('.mobile-tabs').style.setProperty('--slot', index < 2 ? index : index + 1);
         activeTab = tab;
         buttons.forEach((btn) => {
             const isActive = btn.dataset.tab === tab;
@@ -187,7 +271,14 @@ async function setupMobileTabs() {
         panels.forEach((panel) => {
             panel.classList.toggle('mobile-tab-hidden', panel.dataset.tabPanel !== tab);
         });
-        if (tab === 'trends') renderProteinTrendChart();
+        if (persist) {
+            window.scrollTo(0, 0);
+            if (direction) panels.filter(panel => panel.dataset.tabPanel === tab).forEach((panel, i) => {
+                const x = effectsMode() === 'bold' ? Math.sign(direction) * 28 : 0;
+                playEffect(panel, [{ opacity: .3, transform: `translateX(${x}px)` }, { opacity: 1, transform: 'none' }], 270, i * 35);
+            });
+        }
+        if (tab === 'trends') renderProteinTrendChart(true);
         if (persist) setData('mobile_active_tab', tab);
     };
 
@@ -281,9 +372,12 @@ function setupThemePicker(preference) {
             <span class="theme-preview-squares"><i></i><i></i><i></i><i></i><i></i><i></i></span>
         </span><span>${label}</span>`;
         button.onclick = () => {
-            apply(theme);
-            setData('theme_preference', theme);
             dialog.close();
+            setData('theme_preference', theme);
+            if (!document.startViewTransition || effectsMode() !== 'bold') return apply(theme);
+            const rect = trigger.getBoundingClientRect();
+            document.documentElement.style.setProperty('--origin', `${rect.x + rect.width / 2}px ${rect.y + rect.height / 2}px`);
+            document.startViewTransition(() => apply(theme));
         };
         choices.append(button);
     }
@@ -304,6 +398,12 @@ function effectsMode() {
 }
 
 async function setupEffects() {
+    if (navigator.vibrate) {
+        el('vibrate-option').hidden = false;
+        const vibrate = el('vibrate');
+        vibrate.checked = (await getData('vibrate')) === true;
+        vibrate.onchange = () => setData('vibrate', vibrate.checked);
+    }
     const setting = el('effects-mode');
     const saved = await getData('effects_mode');
     if (Array.from(setting.options).some(option => option.value === saved)) setting.value = saved;
@@ -339,6 +439,18 @@ function playHabitCompletion(card, checkmark, allDone) {
         { transform: 'scale(.88)', clipPath: 'inset(0)', offset: .72 },
         { transform: 'scale(1)', clipPath: 'inset(0)' }
     ] : [{ transform: 'scale(.75)' }, { transform: 'scale(1.23)' }, { transform: 'scale(1)' }], bold ? 470 : 220);
+    if (bold) {
+        playEffect(checkmark.querySelector('path'), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 330);
+        const wave = document.createElement('span');
+        wave.className = 'color-wave';
+        card.prepend(wave);
+        const splash = playEffect(wave, [
+            { clipPath: 'circle(0% at calc(100% - 28px) 28px)', opacity: .4 },
+            { clipPath: 'circle(145% at calc(100% - 28px) 28px)', opacity: 0 }
+        ], 610);
+        if (splash) splash.finished.then(() => wave.remove(), () => wave.remove());
+        else wave.remove();
+    }
     if (bold) playEffect(card, [
         { transform: 'scale(.96)' },
         { transform: 'translateY(-5px) scale(1.06)', boxShadow: '0 0 0 4px var(--primary)', offset: .35 },
@@ -642,6 +754,9 @@ function setupEventListeners() {
         const [{ habits, hidden }, history, icons, defaultHabit] = await Promise.all([
             getHabitLists(), getData('habit_history'), getHabitIcons(), getData('default_habit')
         ]);
+        const card = Array.from(el('habit-success-rates').children).find(item => item.dataset.statKey === `habit:${name}`);
+        const exit = playEffect(card, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.8)' }], 170);
+        await exit?.finished.catch(() => {});
         delete icons[name];
         await setData('habits_list', habits.filter(habit => habit !== name));
         await Promise.all([
@@ -741,11 +856,11 @@ function updateTodayTabLabel(selectedDate) {
     const date = selectedDate || el('date')?.value || getLocalDateString();
     const today = getLocalDateString();
     if (date === today) {
-        todayTab.textContent = 'Today';
+        todayTab.querySelector("span").textContent = 'Today';
         return;
     }
     const parts = date.split('-');
-    todayTab.textContent = parts.length === 3 ? `${parts[1]}/${parts[2]}` : 'Today';
+    todayTab.querySelector("span").textContent = parts.length === 3 ? `${parts[1]}/${parts[2]}` : 'Today';
 }
 
 function renderProteinDayReadout(date, grams) {
@@ -1004,6 +1119,12 @@ async function renderProteinTrendChart(animateChange = false) {
         pts.push({ date: s, val: Number(entry?.protein_grams) || 0, label: `${d.getMonth() + 1}/${d.getDate()}` });
     }
 
+    const previousStart = getLocalDateString(addDays(endDate, 1 - 2 * range));
+    const previous = data.filter(entry => entry.date >= previousStart && entry.date < pts[0].date);
+    const avg = pts.reduce((sum, pt) => sum + pt.val, 0) / range;
+    const delta = Math.round(avg - previous.reduce((sum, entry) => sum + Number(entry.protein_grams), 0) / range);
+    const comparison = previous.length ? ` · ${delta > 0 ? '+' : ''}${delta}g vs prior ${range} days` : '';
+    el('trend-summary').textContent = `${Math.round(avg)}g daily average${comparison}`;
     const maxV = Math.max(...pts.map(p => p.val), 150);
     const step = maxV > 200 ? 50 : 25;
     const getX = (i) => pL + (i * cW / (range - 1));
@@ -1034,7 +1155,11 @@ async function renderProteinTrendChart(animateChange = false) {
         const cx = (x1 + x2) / 2;
         pathD += ` C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
     }
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    const area = document.createElementNS(svg.namespaceURI, 'path');
+    setAttrs(area, { d: `${pathD} L${getX(range - 1)} ${h - pB} H${pL} Z`, fill: 'url(#trend-fill)' });
+    svg.insertAdjacentHTML('afterbegin', '<defs><linearGradient id="trend-fill" x2="0" y2="1"><stop stop-color="var(--primary)" stop-opacity=".28"/><stop offset="1" stop-color="var(--primary)" stop-opacity="0"/></linearGradient></defs>');
+    svg.append(area);
+    const path = document.createElementNS(svg.namespaceURI, "path");
     setAttrs(path, { d: pathD, fill: "none", stroke: "var(--primary)", "stroke-width": "2.5" });
     svg.appendChild(path);
     if (animateChange === true) {
@@ -1044,6 +1169,19 @@ async function renderProteinTrendChart(animateChange = false) {
         ] : [{ opacity: 0 }, { opacity: 1 }], bold ? 630 : 200);
     }
 
+    const tip = document.createElementNS(svg.namespaceURI, 'g');
+    tip.innerHTML = '<rect width="114" height="28" rx="9" fill="var(--text-main)"/><text x="57" y="18" text-anchor="middle" font-size="12" fill="var(--card-bg)"/>';
+    tip.style.pointerEvents = 'none';
+    tip.style.display = 'none';
+    svg.onpointermove = e => {
+        const x = e.clientX - svg.getBoundingClientRect().left;
+        const i = Math.max(0, Math.min(range - 1, Math.round((x - pL) * (range - 1) / cW)));
+        const pt = pts[i];
+        tip.setAttribute('transform', `translate(${Math.max(0, Math.min(w - 114, getX(i) - 57))},${Math.max(0, getY(pt.val) - 35)})`);
+        tip.lastChild.textContent = `${pt.label} · ${formatNumber(pt.val)}g`;
+        tip.style.display = '';
+    };
+    svg.onpointerleave = () => { tip.style.display = 'none'; };
     pts.forEach((pt, i) => {
         const circ = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         setAttrs(circ, { cx: getX(i), cy: getY(pt.val), r: 4, fill: "var(--primary)" });
@@ -1054,6 +1192,7 @@ async function renderProteinTrendChart(animateChange = false) {
         circ.appendChild(t);
         svg.appendChild(circ);
     });
+    svg.append(tip);
 }
 
 async function updateWeeklyInsights(completion = null, animateRange = false) {
@@ -1072,11 +1211,15 @@ async function updateWeeklyInsights(completion = null, animateRange = false) {
         getHabitIcons()
     ]);
     const existingCards = new Map(Array.from(cont.children, (card) => [card.dataset.statKey, card]));
+    const layoutChanged = existingCards.size !== lists.habits.length - lists.hidden.length + 1;
+    const positions = layoutChanged && effectsMode() === 'bold'
+        ? new Map(Array.from(cont.children, card => [card, card.getBoundingClientRect()])) : null;
     const previousValues = animateRange && effectsMode() !== 'off'
         ? new Map(Array.from(existingCards, ([key, card]) => [key, card.querySelector('.stat-value')?.textContent]))
         : new Map();
     const hiddenSet = new Set(lists.hidden);
     const hL = lists.habits.filter(h => !hiddenSet.has(h));
+    const week = renderDay(selectedDate, hL, hD, completion);
     const avgP = pD.filter(d => dates.includes(d.date)).reduce((a, b) => a + b.protein_grams, 0) / days;
     updateStatCard(cont, existingCards, "Avg Protein", `${Math.round(avgP)}g`);
     for (const h of hL) {
@@ -1092,11 +1235,17 @@ async function updateWeeklyInsights(completion = null, animateRange = false) {
             streak,
             pb,
             `${emoji}${h}`,
-            { habitName: h, isDone: doneForSelectedDate, selectedDate, shortDate, isToday }
+            { week, icon: icons[h], habitName: h, isDone: doneForSelectedDate, selectedDate, shortDate, isToday }
         );
     }
     existingCards.forEach(card => card.remove());
     for (const card of cont.children) {
+        if (positions?.has(card)) {
+            const before = positions.get(card);
+            const after = card.getBoundingClientRect();
+            const dx = before.left - after.left, dy = before.top - after.top;
+            if (dx || dy) playEffect(card, [{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], 320);
+        }
         const value = card.querySelector('.stat-value');
         const previous = previousValues.get(card.dataset.statKey);
         if (previous === undefined || !value || previous === value.textContent) continue;
@@ -1128,6 +1277,7 @@ async function updateWeeklyInsights(completion = null, animateRange = false) {
     if (!checkmark) return false;
     const doneNames = new Set(hD.filter(item => item.date === selectedDate && item.performed).map(item => item.habit_name));
     const allDone = isToday && hL.every(name => doneNames.has(name));
+    if (el('vibrate').checked) navigator.vibrate?.(allDone ? [30, 50, 30] : 18);
     playHabitCompletion(card, checkmark, allDone);
     return allDone;
 }
@@ -1186,7 +1336,11 @@ async function toggleHabitForDate(habitName, date, nextDone, shortDate) {
     await setData('habit_history', h);
     await renderHabitTrackers();
     const allDone = await updateWeeklyInsights(nextDone && !wasDone ? {habitName, date} : null);
-    showToast(allDone ? '✓ All habits done!' : `${habitName} • ${nextDone ? 'Done' : 'Pending'} (${shortDate})`);
+    const message = allDone ? '✓ All habits done!' : `${habitName} • ${nextDone ? 'Done' : 'Pending'} (${shortDate})`;
+    showToast(message, async () => {
+        const { habits } = await getHabitLists();
+        if (habits.includes(habitName)) await toggleHabitForDate(habitName, date, wasDone, shortDate);
+    });
 }
 
 function openHabitContextMenu(habitName, anchorEl) {
@@ -1213,7 +1367,32 @@ function updateStatCard(cont, existingCards, title, val, streak = 0, pb = 0, dis
         cont.appendChild(c);
     }
     const label = displayTitle || title;
-    c.innerHTML = `<div class="stat-label-row"><span class="stat-label">${escapeHtml(label)}</span>${toggleMeta ? `<div class="stat-label-actions"><button type="button" class="stat-menu-btn" aria-label="Habit menu">⋮</button><span class="stat-status-dot ${toggleMeta.isDone ? 'done' : ''}" aria-hidden="true">✓</span></div>` : ''}</div><div class="stat-main"><span class="stat-value">${val}</span>${streak ? `<span class="stat-streak">🔥${streak}</span>` : ''}</div>${pb ? `<div class="stat-pb">Best: ${pb}</div>` : ''}`;
+    const previousStreak = c.querySelector('.stat-streak')?.textContent;
+    const icon = toggleMeta?.icon || Array.from(title)[0]?.toUpperCase() || '✓';
+    const hue = Array.from(title).reduce((hash, char) => (hash * 31 + char.codePointAt(0)) % 360, 0);
+    c.style.setProperty('--accent', toggleMeta ? `hsl(${hue} 65% 55%)` : 'var(--primary)');
+    const track = toggleMeta ? toggleMeta.week.map(day =>
+        `<i class="${day?.has(title) ? 'filled' : ''}"></i>`).join('') : '';
+    c.innerHTML = `
+        <div class="stat-label-row">
+            <span class="habit-symbol" aria-hidden="true">${toggleMeta ? escapeHtml(icon) : '<svg viewBox="0 0 24 24"><path d="M3 17l6-7 5 4 7-9m-7 0h7v7"/></svg>'}</span>
+            ${toggleMeta ? `<div class="stat-label-actions">
+                <button type="button" class="stat-menu-btn" aria-label="Habit menu">⋮</button>
+                <span class="stat-status-dot ${toggleMeta.isDone ? 'done' : ''}" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" pathLength="1"/></svg>
+                </span></div>` : ''}
+        </div>
+        <span class="stat-label">${escapeHtml(title)}</span>
+        <div class="stat-main">
+            <span class="stat-value">${val}</span>
+            ${streak ? `<span class="stat-streak">🔥 ${streak}</span>` : ''}
+            ${pb ? `<span class="stat-pb">Best ${pb}</span>` : ''}
+        </div>
+        ${track ? `<div class="week-bars" title="Completion for the seven days shown above" aria-hidden="true">${track}</div>` : ''}`;
+    const badge = c.querySelector('.stat-streak');
+    if (badge && previousStreak !== badge.textContent && previousStreak && effectsMode() === 'bold') {
+        playEffect(badge, [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 330);
+    }
     if (!toggleMeta) {
         c.classList.remove('habit-toggle-card');
         c.classList.remove('habit-toggle-done');
@@ -1567,10 +1746,16 @@ function showHabitGrid(name) {
 }
 
 
-function showToast(m) {
+function showToast(m, undo) {
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = m;
+    if (undo) {
+        const button = document.createElement('button');
+        button.textContent = 'Undo';
+        button.onclick = () => { t.remove(); undo(); };
+        t.append(button);
+    }
     el('toast-container').replaceChildren(t);
-    setTimeout(() => t.remove(), 2500);
+    setTimeout(() => t.remove(), undo ? 4500 : 2500);
 }
 
 async function loadSnippet() {
