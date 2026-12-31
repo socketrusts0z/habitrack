@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=40">
+    <link rel="stylesheet" href="style.css?v=41">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -155,7 +155,7 @@
                 <div class="protein-status-block">
                     <div class="protein-header">
                         <span class="current-total"><span id="protein-total-amount">0g</span></span>
-                        <span class="goal-text">/ 150g goal</span>
+                        <span id="protein-goal-label" class="goal-text"></span>
                         <span id="protein-remaining"></span>
                     </div>
                     <div class="protein-meter">
@@ -321,6 +321,14 @@
                         <span>Show logo spacing control</span>
                     </label>
                 </section>
+                <section class="protein-preferences" aria-labelledby="protein-preferences-title">
+                    <h3 id="protein-preferences-title">Nutrition</h3>
+                    <form id="protein-goal-form" class="settings-effects">
+                        <label for="protein-goal">Daily protein goal (g)</label>
+                        <input type="number" inputmode="numeric" min="1" step="1" required id="protein-goal" class="search-bar">
+                        <button type="submit" class="btn-primary">Save goal</button>
+                    </form>
+                </section>
                 <section id="notifications" class="reminder-ui" aria-labelledby="notify-heading">
                     <h3 id="notify-heading">Notifications</h3>
                     <p id="notify-status" role="status">Off on this device</p>
@@ -435,8 +443,8 @@
         <button class="btn-primary">Save reminders</button>
     </form>
 </dialog>
-<script src="script.js?v=39"></script>
-<script src="reminders.js?v=39"></script>
+<script src="script.js?v=41"></script>
+<script src="reminders.js?v=41"></script>
 <script src="mood.js?v=36"></script>
 <script src="github-sync.js?v=22"></script>
 <script>

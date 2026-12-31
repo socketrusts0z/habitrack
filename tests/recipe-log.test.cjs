@@ -6,20 +6,20 @@ const start = source.indexOf('    async function logRecipe(');
 const end = source.indexOf('    async function render()', start);
 let saves = 0;
 const context = {
+    proteinGoal: 75,
     selectedFoods: {whey: {name:'Whey',protein_per_serving:25,servings:1}},
     roundTo2: n => Math.round(n * 100) / 100,
     sanitizeServings: Number,
     playProteinLog(control, grams, reachedGoal) {
         assert.equal(grams, 27.5);
-        assert.equal(reachedGoal, false);
+        assert.equal(reachedGoal, saves === 1);
     },
     renderSelectedFoods() {},
     async autosaveProteinEntry() { saves++; },
     status: {}
 };
 vm.createContext(context);
-vm.runInContext(source.match(/^const PROTEIN_GOAL = .*$/m)[0] + '\n' +
-    source.match(/^const getSelectedFoodTotal = .*$/m)[0], context);
+vm.runInContext(source.match(/^const getSelectedFoodTotal = .*$/m)[0], context);
 vm.runInContext(source.slice(start,end),context);
 (async () => {
     const recipe = {id:'shake',name:'Shake',ingredients:[

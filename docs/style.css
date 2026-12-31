@@ -583,8 +583,9 @@ input[type="text"], input[type="date"], input[type="number"], textarea {
 
 .logo-spacing-settings, .logo-spacing-option { display: none; }
 .settings-card h3 { margin: 0 0 8px; font-size: 0.9375rem; }
-.settings-appearance { border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px; }
+.settings-appearance, .protein-preferences { border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 12px; }
 .settings-toggle { display: flex; align-items: center; gap: 8px; min-height: 38px; font-size: 0.875rem; cursor: pointer; }
+#protein-goal-form .btn-primary { grid-column: 2; }
 .settings-effects { display: grid; grid-template-columns: 1fr minmax(8rem, 50%); align-items: center; gap: 8px; font-size: .875rem; }
 .settings-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
 

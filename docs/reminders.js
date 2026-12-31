@@ -150,7 +150,7 @@
             };
         }));
         const grams = protein.find(item => item.date === date)?.protein_grams || 0;
-        const remaining = prefs.smart.protein ? Math.max(0, Math.ceil(PROTEIN_GOAL - grams)) : 0;
+        const remaining = prefs.smart.protein ? Math.max(0, Math.ceil(proteinGoal - grams)) : 0;
         return { habits: progress, date, zone: zone(), smart: prefs.smart, quiet: prefs.quiet, private: prefs.private, remaining };
     }
 
@@ -324,7 +324,7 @@
         setInterval(refreshClock, 60000);
     }
     function changed(key) {
-        if (['habits_list','hidden_habits','habit_history','protein_intake'].includes(key)) scheduleSync();
+        if (['habits_list','hidden_habits','habit_history','protein_intake','protein_goal'].includes(key)) scheduleSync();
     }
     window.habitReminders = { start, changed, enabled, remove, disconnect };
 })();

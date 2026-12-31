@@ -1,6 +1,7 @@
 let selectedFoods = {}, habitToDelete = null, activeHabitName = null, lastMenuAnchorRect = null, proteinGraphSelectedDate = null;
 const EMOJI_OPTIONS = ['💧','🏃','🧘','📖','🥗','😴','🏋️','🧠','📝','🧹','🧑‍💻','🦷','🍵','🚶','🎧','🪴','🎯','🛌','🧴','🧊','🚰','🍎','🌞','🧘‍♂️','🧘‍♀️','🧠'];
-const PROTEIN_GOAL = 150;
+const DEFAULT_PROTEIN_GOAL = 150;
+let proteinGoal = DEFAULT_PROTEIN_GOAL;
 const DEFAULT_FOODS = [{ id: 101, name: 'Egg', protein_per_serving: 6 }, { id: 102, name: 'Whey Protein', protein_per_serving: 25 }];
 const el = (id) => document.getElementById(id);
 const setAttrs = (node, attrs) => Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
@@ -99,6 +100,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     setupThemePicker(await getData('theme_preference'));
     await setupEffects();
+    await setupProteinGoal();
     if (el('date')) el('date').value = getLocalDateString();
     updateDailyDateDisplay();
     
@@ -146,6 +148,36 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.habitReminders?.start();
     observeChartWidth('protein-trend-svg', renderProteinTrendChart);
 });
+
+async function setupProteinGoal() {
+    const input = el('protein-goal');
+    const isValid = value => Number.isSafeInteger(value) && value > 0;
+    const storedGoal = await getData('protein_goal');
+    proteinGoal = isValid(storedGoal) ? storedGoal : DEFAULT_PROTEIN_GOAL;
+    input.value = proteinGoal;
+
+    window.addEventListener('storage', async event => {
+        if (event.key !== 'protein_goal') return;
+        const savedGoal = await getData('protein_goal');
+        proteinGoal = isValid(savedGoal) ? savedGoal : DEFAULT_PROTEIN_GOAL;
+        input.value = proteinGoal;
+        renderSelectedFoods();
+        window.habitReminders?.changed('protein_goal');
+    });
+
+    el('protein-goal-form').onsubmit = async event => {
+        event.preventDefault();
+        const nextGoal = input.valueAsNumber;
+        if (!isValid(nextGoal)) {
+            showToast('Enter a positive whole number of grams');
+            return;
+        }
+        proteinGoal = nextGoal;
+        await setData('protein_goal', proteinGoal);
+        renderSelectedFoods();
+        showToast('Protein goal saved');
+    };
+}
 
 async function refreshDashboard() {
     renderFoods();
@@ -1612,7 +1644,7 @@ async function renderFoods() {
         usage[food.id] = (usage[food.id] || 0) + 1;
         renderSelectedFoods();
         const after = getSelectedFoodTotal();
-        playProteinLog(source, after - before, before < PROTEIN_GOAL && after >= PROTEIN_GOAL);
+        playProteinLog(source, after - before, before < proteinGoal && after >= proteinGoal);
         await Promise.all([setData('food_usage_counts', usage), autosaveProteinEntry()]);
         if (!wasUsed) renderFoods();
     };
@@ -1718,8 +1750,9 @@ function renderSelectedFoods() {
     });
     total = roundTo2(total);
     el('protein-total-amount').textContent = `${formatNumber(total)}g`;
-    el('protein-remaining').textContent = total >= PROTEIN_GOAL ? 'Goal reached' : `${formatNumber(PROTEIN_GOAL - total)}g to go`;
-    const pct = Math.min((total / PROTEIN_GOAL) * 100, 100);
+    el('protein-goal-label').textContent = `/ ${formatNumber(proteinGoal)}g goal`;
+    el('protein-remaining').textContent = total >= proteinGoal ? 'Goal reached' : `${formatNumber(proteinGoal - total)}g to go`;
+    const pct = Math.min((total / proteinGoal) * 100, 100);
     const ring = el('protein-ring-progress');
     const percentEl = el('protein-meter-percent');
     if (ring) {
@@ -1942,7 +1975,7 @@ async function setupRecipes() {
                     servings: 1};
             renderSelectedFoods();
             const after = getSelectedFoodTotal();
-            playProteinLog(control, after - before, before < PROTEIN_GOAL && after >= PROTEIN_GOAL);
+            playProteinLog(control, after - before, before < proteinGoal && after >= proteinGoal);
             await autosaveProteinEntry();
             status.textContent = `Logged ${recipe.name}. You can adjust servings below.`;
         } finally {
