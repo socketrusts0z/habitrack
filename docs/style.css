@@ -87,7 +87,11 @@
     --lvl-0: #2a304e; --lvl-1: #315564; --lvl-2: #427d80; --lvl-3: #65ad9f; --lvl-4: #a5e8ce;
 }
 
-* { box-sizing: border-box; }
+* {
+    box-sizing: border-box;
+    /* Keep panning and pinch zoom without Safari's double-tap zoom. */
+    touch-action: manipulation;
+}
 
 .icon-toggle {
     background: var(--subtle-bg);
@@ -909,7 +913,7 @@ button, input, textarea, select { font-family: inherit; }
 .week-bars .filled, .color-wave { background: var(--accent); }
 .color-wave { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .graph-day, .habit-day { border-radius: 3.5px; }
-#protein-trend-svg { touch-action: pan-y; }
+#protein-trend-svg { touch-action: pan-y pinch-zoom; }
 .section-title { letter-spacing: -.035em; }
 .mood-cycle[data-period=overnight] { --period: #797dea; }
 .mood-cycle[data-period=morning] { --period: #ff966f; }
