@@ -100,10 +100,15 @@ test('device authorization, real push encryption, duplicate claims and expired s
     await tick(env, monday);
     await tick(env, monday);
     assert.equal(calls.length, 1);
+    assert.equal(calls[0].options.redirect, 'manual');
     const headers = new Headers(calls[0].options.headers);
     assert.match(headers.get('authorization'), /^vapid /);
     assert.equal(headers.get('content-encoding'), 'aes128gcm');
     assert.equal(await request('POST'), 200);
+    response = 302;
+    const beforeRedirect = calls.length;
+    assert.equal(await request('POST'), 502);
+    assert.equal(calls.length, beforeRedirect + 1);
     response = 410;
     assert.equal(await request('POST'), 410);
     assert.equal(await request('POST'), 401);

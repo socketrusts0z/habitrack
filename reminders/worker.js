@@ -22,7 +22,8 @@ async function deliver(env, row, message) {
     const payload = await buildPushPayload({ data: message, options: { ttl: 300 } }, sub, {
         subject: env.VAPID_SUBJECT, privateKey: env.VAPID_PRIVATE, publicKey: env.VAPID_PUBLIC
     });
-    const result = await fetch(sub.endpoint, { ...payload, redirect: 'error' });
+    // Keep the request on the validated push endpoint. Workers support manual redirects.
+    const result = await fetch(sub.endpoint, { ...payload, redirect: 'manual' });
     if ([404, 410].includes(result.status)) {
         await env.DB.prepare('DELETE FROM devices WHERE id=? AND subscription=?')
             .bind(row.id, row.subscription).run();
@@ -44,7 +45,7 @@ export async function tick(env, date) {
             if (!claim.meta.changes) continue;
             try {
                 const status = await deliver(env, row, message);
-                if (status >= 400) console.warn('Push rejected', status);
+                if (status >= 300) console.warn('Push rejected', status);
             } catch { console.warn('Push delivery failed'); }
         }
     }
