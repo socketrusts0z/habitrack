@@ -1,0 +1,16 @@
+{
+  "name": "habitrack-reminders",
+  "main": "worker.js",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": true,
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    "APP_ORIGIN": "https://socketrusts0z.github.io",
+    "VAPID_SUBJECT": "https://github.com/socketrusts0z/habitrack"
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "habitrack-reminders",
+    "database_id": "00000000-0000-0000-0000-000000000000"
+  }]
+}

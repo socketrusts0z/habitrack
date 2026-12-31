@@ -1,12 +1,13 @@
 const CACHE_PREFIX = "habit-tracker-";
-const CACHE_NAME = CACHE_PREFIX + "v38";
+const CACHE_NAME = CACHE_PREFIX + "v39";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.json",
   "./inter-latin-wght-normal.woff2",
-  "./style.css?v=38",
-  "./script.js?v=36",
+  "./style.css?v=39",
+  "./script.js?v=39",
+  "./reminders.js?v=39",
   "./mood.js?v=36",
   "./github-sync.js?v=22",
   "./icon-192.png",
@@ -59,5 +60,32 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     return (await cache.match(event.request)) || fetch(event.request);
+  })());
+});
+
+self.addEventListener('push', event => {
+  const { title, body, tag, target } = event.data.json();
+  event.waitUntil(self.registration.showNotification(title, {
+    body, tag, icon: './icon-192.png', data: { target }
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const target = event.notification.data.target;
+    const home = new URL(self.registration.scope);
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const client = windows.find(item => {
+      const url = new URL(item.url);
+      return url.origin === home.origin && [home.pathname, home.pathname + 'index.html'].includes(url.pathname);
+    });
+    if (client) {
+      await client.focus();
+      client.postMessage({ reminder: target });
+    } else {
+      home.hash = 'reminder=' + encodeURIComponent(target);
+      await self.clients.openWindow(home.href);
+    }
   })());
 });

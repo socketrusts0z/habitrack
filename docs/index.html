@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=38">
+    <link rel="stylesheet" href="style.css?v=39">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -321,6 +321,36 @@
                         <span>Show logo spacing control</span>
                     </label>
                 </section>
+                <section id="notifications" class="reminder-ui" aria-labelledby="notify-heading">
+                    <h3 id="notify-heading">Notifications</h3>
+                    <p id="notify-status" role="status">Off on this device</p>
+                    <details id="pair-panel">
+                        <summary>Enable notifications</summary>
+                        <p>Connect your private reminder service. It receives schedules and recent progress for alerts on this device.</p>
+                        <a href="https://github.com/socketrusts0z/habitrack/blob/main/reminders/README.md" target="_blank" rel="noopener">Set up a reminder service ↗</a>
+                        <label>Worker URL<input type="url" id="push-url" class="search-bar" placeholder="https://….workers.dev"></label>
+                        <label>Pairing code<input type="password" id="push-code" class="search-bar" autocomplete="off"></label>
+                        <button type="button" class="btn-primary" id="push-connect">Connect this device</button>
+                    </details>
+                    <div id="push-connected" hidden>
+                        <button id="push-test" type="button">Send test notification</button>
+                        <button id="push-disconnect" type="button">Disconnect this device</button>
+                    </div>
+                    <details id="smart-options">
+                        <summary>Smart reminders</summary>
+                        <form id="smart-form">
+                            <div id="smart-times"></div>
+                            <label><input type="checkbox" id="quiet-enabled"> Quiet hours</label>
+                            <div id="quiet-hours" hidden>
+                                <label>From <input type="time" id="quiet-from" value="22:30" required></label>
+                                <label>Until <input type="time" id="quiet-to" value="06:30" required></label>
+                            </div>
+                            <label><input type="checkbox" id="private-push"> Hide details on lock screen</label>
+                            <p id="push-zone"></p>
+                            <button class="btn-primary">Save preferences</button>
+                        </form>
+                    </details>
+                </section>
                 <section aria-labelledby="settings-data-title">
                     <h3 id="settings-data-title">Data</h3>
                     <textarea id="import-json" placeholder="Paste JSON here to import..."></textarea>
@@ -381,13 +411,32 @@
 </dialog>
 <div id="toast-container" role="status"></div>
 <div id="custom-context-menu" class="hidden">
+    <button id="reminder-option" type="button" class="menu-option">Reminders</button>
     <div id="set-default-option" class="menu-option" style="color: var(--text-main); border-bottom: 1px solid var(--border);">Set as Default</div>
     <div id="set-icon-option" class="menu-option" style="color: var(--text-main); border-bottom: 1px solid var(--border);">Set Icon</div>
     <div id="hide-option" class="menu-option" style="color: var(--text-main); border-bottom: 1px solid var(--border);">Hide Habit</div>
     <div id="delete-option" class="menu-option">Delete Habit</div>
 </div>
 <div id="emoji-picker" class="emoji-picker hidden"></div>
-<script src="script.js?v=36"></script>
+<dialog id="reminder-sheet" class="reminder-ui" aria-labelledby="reminder-title">
+    <form id="reminder-form">
+        <button type="button" id="reminder-close" aria-label="Close">×</button>
+        <h2 id="reminder-title">Reminders</h2>
+        <strong id="reminder-name"></strong>
+        <label><input id="reminder-enabled" type="checkbox"> Enable reminders</label>
+        <fieldset id="reminder-fields">
+            <legend>Repeat on</legend>
+            <div id="repeat-days"></div>
+            <div id="reminder-times"></div>
+            <button type="button" id="add-time">+ Add another time</button>
+            <label><input id="skip-done" type="checkbox"> Skip when completed</label>
+        </fieldset>
+        <p id="reminder-hint"></p>
+        <button class="btn-primary">Save reminders</button>
+    </form>
+</dialog>
+<script src="script.js?v=39"></script>
+<script src="reminders.js?v=39"></script>
 <script src="mood.js?v=36"></script>
 <script src="github-sync.js?v=22"></script>
 <script>

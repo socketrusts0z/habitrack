@@ -62,3 +62,34 @@ test('the installed PWA bypasses the HTTP cache for updates and can still reopen
     offline = true;
     assert.equal(await (await openDashboard()).text(), 'current dashboard');
 });
+
+test('push notifications focus an existing dashboard or deep link from a closed app', async () => {
+    const handlers = {};
+    const opened = [], sent = [];
+    let windows = [], notification;
+    const self = {
+        addEventListener(name, handler) { handlers[name] = handler; },
+        registration: {
+            scope: home,
+            showNotification(title, options) { notification = {title, ...options, close() {}}; }
+        },
+        clients: {
+            async matchAll() { return windows; },
+            async openWindow(url) { opened.push(url); }
+        }
+    };
+    vm.runInNewContext(source, {self, URL});
+    let pending;
+    const waitUntil = promise => { pending = promise; };
+    handlers.push({waitUntil, data:{json:() => ({title:'Check in', body:'Today', tag:'run', target:'protein'})}});
+    await pending;
+    assert.equal(notification.title, 'Check in');
+    handlers.notificationclick({notification, waitUntil});
+    await pending;
+    assert.deepEqual(opened, [home + '#reminder=protein']);
+    windows = [{url:home + 'index.html', async focus() {}, postMessage(data) { sent.push(data.reminder); }}];
+    handlers.notificationclick({notification, waitUntil});
+    await pending;
+    assert.deepEqual(sent, ['protein']);
+    assert.equal(opened.length, 1);
+});

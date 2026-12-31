@@ -20,6 +20,7 @@ const getData = (key) => new Promise((res) => {
 const setData = (key, val) => new Promise((res) => {
     if (isExtensionStorage) return chrome.storage.local.set({ [key]: val }, res);
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+    window.habitReminders?.changed(key);
     res();
 });
 
@@ -33,7 +34,7 @@ const exportAllData = () => new Promise((res) => {
     const all = {};
     for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k.startsWith('habitrack_sync_')) continue;
+        if (k.startsWith('habitrack_sync_') || k.startsWith('habitrack_push_')) continue;
         try { all[k] = JSON.parse(localStorage.getItem(k) || '[]'); } catch { all[k] = []; }
     }
     res(all);
@@ -142,6 +143,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     await setupMobileTabs();
     setupQuickAdd();
     setupGridHaptics();
+    window.habitReminders?.start();
     observeChartWidth('protein-trend-svg', renderProteinTrendChart);
 });
 
@@ -540,6 +542,12 @@ function playProteinLog(source, grams, reachedGoal) {
     if (!pulse) halo.remove();
 }
 
+function importLocalBackup(data) {
+    for (const [key, value] of Object.entries(data)) {
+        if (!key.startsWith('habitrack_push_')) localStorage.setItem(key, JSON.stringify(value));
+    }
+}
+
 function setupEventListeners() {
     document.addEventListener('click', (e) => {
         if (!el('custom-context-menu').contains(e.target)) el('custom-context-menu').classList.add('hidden');
@@ -687,7 +695,7 @@ function setupEventListeners() {
             const text = await file.text();
             const parsed = JSON.parse(text);
             if (isExtensionStorage) await chrome.storage.local.set(parsed);
-            else Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v)));
+            else importLocalBackup(parsed);
             location.reload();
         } catch { alert("Invalid JSON file"); }
     };
@@ -757,6 +765,7 @@ function setupEventListeners() {
         const card = Array.from(el('habit-success-rates').children).find(item => item.dataset.statKey === `habit:${name}`);
         const exit = playEffect(card, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.8)' }], 170);
         await exit?.finished.catch(() => {});
+        window.habitReminders?.remove(name);
         delete icons[name];
         await setData('habits_list', habits.filter(habit => habit !== name));
         await Promise.all([
@@ -772,7 +781,7 @@ function setupEventListeners() {
         try {
             const parsed = JSON.parse(el('import-json').value);
             if (isExtensionStorage) await chrome.storage.local.set(parsed);
-            else Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v)));
+            else importLocalBackup(parsed);
             location.reload();
         } catch { alert("Invalid JSON"); }
     };
@@ -783,7 +792,7 @@ function setupEventListeners() {
             const text = await file.text();
             const parsed = JSON.parse(text);
             if (isExtensionStorage) await chrome.storage.local.set(parsed);
-            else Object.entries(parsed).forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v)));
+            else importLocalBackup(parsed);
             location.reload();
         } catch { alert("Invalid JSON file"); }
     };
@@ -795,7 +804,12 @@ function setupEventListeners() {
         a.download = `backup-${getLocalDateString()}.json`; a.click();
     };
 
-    el('clear-all-btn').onclick = async () => confirm("Clear all?") && (await clearAllData(), location.reload());
+    el('clear-all-btn').onclick = async () => {
+        if (!confirm('Clear all?')) return;
+        if (window.habitReminders && !await window.habitReminders.disconnect()) return;
+        await clearAllData();
+        location.reload();
+    };
 }
 
 function setupWeekPickerTapSupport() {
@@ -1367,6 +1381,7 @@ function updateStatCard(cont, existingCards, title, val, streak = 0, pb = 0, dis
         cont.appendChild(c);
     }
     const label = displayTitle || title;
+    c.classList.toggle('has-reminder', Boolean(toggleMeta && window.habitReminders?.enabled(title)));
     const previousStreak = c.querySelector('.stat-streak')?.textContent;
     const icon = toggleMeta?.icon || Array.from(title)[0]?.toUpperCase() || '✓';
     const hue = Array.from(title).reduce((hash, char) => (hash * 31 + char.codePointAt(0)) % 360, 0);

@@ -997,3 +997,72 @@ button, input, textarea, select { font-family: inherit; }
     .daily-tools .daily-date-inline { min-width: 48px; padding: 0 4px; }
     .quick-today-btn { padding: 0 8px; }
 }
+
+/* Device reminders */
+#reminder-option {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-main);
+}
+.has-reminder .stat-label::after {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-left: 5px;
+    background: var(--primary);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 18h16l-2-4V9a6 6 0 0 0-5-6V1h-2v2a6 6 0 0 0-5 6v5zm5 2a3 3 0 0 0 6 0'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.reminder-ui { font-size: .9rem; color: var(--text-main); overflow-wrap: anywhere; }
+.reminder-ui [hidden] { display: none !important; }
+.reminder-ui summary, .reminder-ui a { color: var(--primary); cursor: pointer; font-weight: 650; }
+.reminder-ui details { border-top: 1px solid var(--border); padding: 12px 0; }
+.reminder-ui p { color: var(--text-muted); font-size: .83rem; margin: 8px 0 12px; }
+.reminder-ui label { display: flex; gap: 6px; align-items: center; margin: 12px 0; }
+.reminder-ui input { accent-color: var(--primary); min-width: 0; font-size: 16px; }
+.reminder-ui input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; }
+.reminder-ui input[type=time], .reminder-ui button:not(.btn-primary) {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+    background: var(--subtle-bg);
+    color: inherit;
+    min-height: 40px;
+}
+.reminder-ui button { cursor: pointer; font-weight: 600; }
+.reminder-ui button:disabled { opacity: .6; }
+#pair-panel label { flex-direction: column; align-items: stretch; }
+#push-connected button { margin-bottom: 8px; width: 100%; }
+#smart-times label, #quiet-hours label { flex-wrap: wrap; }
+#smart-times input[type=time], #quiet-hours input[type=time] { margin-left: auto; }
+#reminder-sheet {
+    width: min(94%, 420px);
+    max-height: 90dvh;
+    padding: 24px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+}
+#reminder-sheet::backdrop { background: #071b2366; backdrop-filter: blur(6px); }
+#reminder-close { float: right; width: 40px; font-size: 20px; }
+#reminder-title { margin: 0 0 6px; letter-spacing: -.04em; }
+#reminder-fields { margin: 0; padding: 0; border: none; min-width: 0; }
+#reminder-fields:disabled { opacity: .55; }
+#repeat-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0 16px; }
+#repeat-days button { padding: 0; }
+#repeat-days button[aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
+#reminder-times div { display: flex; gap: 8px; margin: 8px 0; }
+#reminder-times input { flex: 1; }
+#reminder-sheet .btn-primary { width: 100%; min-height: 46px; }
+@media (max-width: 600px) {
+    #reminder-sheet { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 24px 24px 0 0; padding: 20px 18px max(24px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    :root:not([data-effects=off]) #reminder-sheet[open] { animation: sheet-in .28s cubic-bezier(.2,.8,.25,1); }
+}
+@keyframes sheet-in { from { opacity: 0; transform: translateY(48px); } }
