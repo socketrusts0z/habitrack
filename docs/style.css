@@ -929,33 +929,27 @@ button, input, textarea, select { font-family: inherit; }
 ::view-transition-new(root) { animation: reveal-theme .52s ease-out; mix-blend-mode: normal; }
 ::view-transition-old(root) { animation: none; }
 @keyframes appear { from { opacity: 0; translate: 0 12px; } }
-[data-effects=bold] .stat-card, #quick-sheet[open] { animation: appear .32s ease-out; }
+[data-effects=bold] .stat-card { animation: appear .32s ease-out; }
 @media (hover: hover) {
     .habit-toggle-card:hover { transform: translateY(-3px); }
     #day-week button:enabled:hover { box-shadow: inset 0 0 0 1px white; }
 }
 .habit-toggle-card:active, button:active { transform: scale(.96); }
-#quick-sheet { background: var(--card-bg); color: var(--text-main); border: none; border-radius: 24px 24px 0 0; width: min(100%, 500px); margin: auto auto 0; padding: 20px 20px max(24px, env(safe-area-inset-bottom)); }
-#quick-sheet::backdrop { background: #0c211d66; backdrop-filter: blur(6px); }
-#quick-sheet h2 { margin: 0 0 16px; }
-#quick-sheet button { background: var(--surface); border: 0; color: inherit; padding: 14px; font-size: 1rem; border-radius: 14px; font-weight: 600; cursor: pointer; }
-#quick-sheet [data-target] { width: 100%; margin-top: 5px; text-align: left; }
-#sheet-close { float: right; }
+
 @media (max-width: 980px) {
     .app-container { padding-bottom: calc(105px + env(safe-area-inset-bottom)); }
     :root[data-tab]:not([data-tab=today]) :is(.day-hero, .insights-container) { display: none; }
     .mobile-tabs {
-        display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; padding: 0;
+        display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: 0;
         position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
         width: min(94%, 460px); height: 68px; align-items: center; z-index: 100;
         background: color-mix(in srgb, var(--card-bg) 88%, transparent);
         backdrop-filter: blur(22px); border: 1px solid var(--border); border-radius: 26px;
         box-shadow: 0 8px 36px #071f2729; margin: 0;
     }
-    .mobile-tabs::before { content: ""; position: absolute; inset: 5px auto 5px 0; width: 20%; background: var(--surface); border-radius: 21px; transform: translateX(calc(100% * var(--slot))) scaleX(.93); transition: transform .38s cubic-bezier(.22,.84,.35,1.15); z-index: -1; }
+    .mobile-tabs::before { content: ""; position: absolute; inset: 5px auto 5px 0; width: 25%; background: var(--surface); border-radius: 21px; transform: translateX(calc(100% * var(--slot))) scaleX(.93); transition: transform .38s cubic-bezier(.22,.84,.35,1.15); z-index: -1; }
     .mobile-tab-btn, .mobile-tab-btn.active { background: none; color: var(--text-muted); border: 0; min-width: 0; font-size: .69rem; display: grid; justify-items: center; gap: 4px; padding: 6px 0; }
     .mobile-tab-btn.active { color: var(--primary); }
-    #quick-add { width: 48px; height: 48px; place-self: center; border-radius: 18px; color: var(--on-primary); background: var(--primary); border: none; font-size: 28px; cursor: pointer; }
     #toast-container { bottom: calc(88px + env(safe-area-inset-bottom)); }
     .day-hero { grid-template-columns: 1fr auto; gap: 16px; padding: 20px; }
     .day-ring { grid-area: 1/2; width: 106px; }

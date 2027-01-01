@@ -143,7 +143,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     await setupRecipes();
     setupWeekPickerTapSupport();
     await setupMobileTabs();
-    setupQuickAdd();
     setupGridHaptics();
     window.habitReminders?.start();
     observeChartWidth('protein-trend-svg', renderProteinTrendChart);
@@ -239,35 +238,6 @@ function renderDay(selectedDate, habits, history, completion) {
     return keys.map(key => byDate.get(key));
 }
 
-function setupQuickAdd() {
-    const sheet = el('quick-sheet');
-    el('quick-add').onclick = () => sheet.showModal();
-    el('sheet-close').onclick = () => sheet.close();
-    sheet.onclick = event => {
-        if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) sheet.close();
-        const id = event.target.dataset.target;
-        if (!id) return;
-        sheet.close();
-        const tab = id === 'snippet-input' ? 'notes' : 'today';
-        document.querySelector(`[data-tab="${tab}"]`).click();
-        if (id === 'new-habit-name' && el('habit-create-panel').classList.contains('habit-create-hidden')) {
-            el('habit-create-toggle').click();
-        }
-        if (id === 'snippet-input') {
-            if (el('snippet-body').classList.contains('collapsed')) el('toggle-snippet-collapse').click();
-            toggleSnippet(false);
-        }
-        const target = id === 'mood-options' ? document.querySelector('.mood-cycle[aria-current="time"]') || document.querySelector('.mood-cycle') : el(id);
-        target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: 'center', behavior: effectsMode() === 'off' ? 'instant' : 'smooth' });
-    };
-    let startY;
-    sheet.ontouchstart = e => { startY = e.touches[0].clientY; };
-    sheet.ontouchend = e => {
-        if (e.changedTouches[0].clientY - startY > 75) sheet.close();
-    };
-}
-
 async function setupMobileTabs() {
     const buttons = Array.from(document.querySelectorAll('.mobile-tab-btn'));
     const panels = Array.from(document.querySelectorAll('.mobile-tab-section'));
@@ -288,7 +258,7 @@ async function setupMobileTabs() {
         const index = buttons.findIndex(button => button.dataset.tab === tab);
         const direction = index - buttons.findIndex(button => button.dataset.tab === activeTab);
         document.documentElement.dataset.tab = tab;
-        document.querySelector('.mobile-tabs').style.setProperty('--slot', index < 2 ? index : index + 1);
+        document.querySelector('.mobile-tabs').style.setProperty('--slot', index);
         activeTab = tab;
         buttons.forEach((btn) => {
             const isActive = btn.dataset.tab === tab;
