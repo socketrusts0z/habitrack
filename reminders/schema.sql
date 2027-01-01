@@ -11,3 +11,14 @@ CREATE TABLE IF NOT EXISTS deliveries (
     PRIMARY KEY (device, slot)
 );
 CREATE INDEX IF NOT EXISTS delivery_age ON deliveries(created);
+
+CREATE TABLE IF NOT EXISTS delivery_results (
+    device TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    attempt INTEGER NOT NULL,
+    outcome TEXT NOT NULL,
+    http_status INTEGER,
+    updated INTEGER NOT NULL,
+    PRIMARY KEY (device, slot),
+    FOREIGN KEY (device, slot) REFERENCES deliveries(device, slot) ON DELETE CASCADE
+);

@@ -17,18 +17,70 @@ async function deviceId(token) {
     return btoa(String.fromCharCode(...new Uint8Array(bytes)));
 }
 
-async function deliver(env, row, message) {
-    const sub = JSON.parse(row.subscription);
-    const payload = await buildPushPayload({ data: message, options: { ttl: 300 } }, sub, {
+async function preparePush(env, row, message) {
+    const { endpoint, ...keys } = JSON.parse(row.subscription);
+    const payload = await buildPushPayload({ data: message, options: { ttl: 300 } }, { endpoint, ...keys }, {
         subject: env.VAPID_SUBJECT, privateKey: env.VAPID_PRIVATE, publicKey: env.VAPID_PUBLIC
     });
+    return { endpoint, payload };
+}
+
+function sendPush({ endpoint, payload }) {
     // Keep the request on the validated push endpoint. Workers support manual redirects.
-    const result = await fetch(sub.endpoint, { ...payload, redirect: 'manual' });
-    if ([404, 410].includes(result.status)) {
-        await env.DB.prepare('DELETE FROM devices WHERE id=? AND subscription=?')
-            .bind(row.id, row.subscription).run();
+    return fetch(endpoint, { ...payload, redirect: 'manual', signal: AbortSignal.timeout(5000) });
+}
+
+function forgetExpiredDevice(db, row) {
+    return db.prepare('DELETE FROM devices WHERE id=? AND subscription=?')
+        .bind(row.id, row.subscription).run();
+}
+
+function recordResult(db, row, tag, attempt, outcome, status = null) {
+    return db.prepare(`INSERT INTO delivery_results(device,slot,attempt,outcome,http_status,updated)
+        SELECT device,slot,?,?,?,? FROM deliveries WHERE device=? AND slot=?
+        ON CONFLICT(device,slot) DO UPDATE SET attempt=excluded.attempt,
+            outcome=excluded.outcome, http_status=excluded.http_status, updated=excluded.updated`)
+        .bind(attempt, outcome, status, Date.now(), row.id, tag).run();
+}
+
+function retryDelay(response, attempt) {
+    const retryAfter = response?.headers.get('Retry-After');
+    if (!retryAfter) return attempt * 1000;
+    const delay = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+    return Number.isFinite(delay) ? Math.max(attempt * 1000, delay) : attempt * 1000;
+}
+
+async function deliverScheduled(env, row, message) {
+    const db = env.DB;
+    let push;
+    try {
+        push = await preparePush(env, row, message);
+    } catch {
+        await recordResult(db, row, message.tag, 0, 'payload_error');
+        return;
     }
-    return result.status;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        await recordResult(db, row, message.tag, attempt, 'sending');
+        const response = await sendPush(push).catch(() => null);
+        const status = response?.status ?? null;
+        const retryable = !response || status === 429 || status >= 500;
+        const outcome = response?.ok ? 'accepted' : response ? 'rejected' : 'network_error';
+        await recordResult(db, row, message.tag, attempt, outcome, status);
+        if (status === 404 || status === 410) {
+            console.warn('Push subscription expired', status);
+            await forgetExpiredDevice(db, row);
+        }
+        if (!retryable || attempt === 3) return;
+
+        const delay = retryDelay(response, attempt);
+        if (delay > 5000) return;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        // A completion, schedule change or disconnect may make this retry stale.
+        const current = await db.prepare('SELECT revision FROM devices WHERE id=?')
+            .bind(row.id).first();
+        if (current?.revision !== row.revision) return;
+    }
 }
 
 export async function tick(env, date) {
@@ -44,9 +96,8 @@ export async function tick(env, date) {
                 .bind(message.tag, date.getTime(), row.id, row.revision).run();
             if (!claim.meta.changes) continue;
             try {
-                const status = await deliver(env, row, message);
-                if (status >= 300) console.warn('Push rejected', status);
-            } catch { console.warn('Push delivery failed'); }
+                await deliverScheduled(env, row, message);
+            } catch { console.warn('Could not process scheduled push'); }
         }
     }
 }
@@ -65,11 +116,15 @@ async function handle(request, env) {
     if (path === '/test' && request.method === 'POST') {
         const row = await db.prepare('SELECT * FROM devices WHERE id=?').bind(id).first();
         if (!row) return 401;
-        const status = await deliver(env, row, {
+        const push = await preparePush(env, row, {
             title: 'HabiTrack', body: 'Your reminders are connected.', target: 'today', tag: 'test'
         });
-        if (status === 404 || status === 410) return 410;
-        return status < 300 ? 200 : 502;
+        const response = await sendPush(push);
+        if (response.status === 404 || response.status === 410) {
+            await forgetExpiredDevice(db, row);
+            return 410;
+        }
+        return response.ok ? 200 : 502;
     }
     if (request.method !== 'PUT' || path !== '/device') return 404;
     const pairing = request.headers.get('X-Pairing-Code');

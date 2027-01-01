@@ -93,9 +93,10 @@ test('device authorization, real push encryption, duplicate claims and expired s
     assert.equal(await request('PUT'), 409);
     let response = 201;
     const calls = [];
+    const responses = [];
     t.mock.method(globalThis, 'fetch', async (url, options) => {
         calls.push({url, options});
-        return new Response(null, {status:response});
+        return new Response(null, responses.shift() || {status:response});
     });
     await tick(env, monday);
     await tick(env, monday);
@@ -104,6 +105,27 @@ test('device authorization, real push encryption, duplicate claims and expired s
     const headers = new Headers(calls[0].options.headers);
     assert.match(headers.get('authorization'), /^vapid /);
     assert.equal(headers.get('content-encoding'), 'aes128gcm');
+    const recorded = slot => db.prepare('SELECT attempt,outcome,http_status FROM delivery_results WHERE slot=?').get(slot);
+    assert.deepEqual({...recorded('2026-01-05-08:00-' + data.preferences.habits[0].id)},
+        {attempt:1,outcome:'accepted',http_status:201});
+
+    // Transient upstream failure is retried, then tracked as accepted.
+    responses.push({status:503}, {status:201});
+    const beforeRetry = calls.length;
+    const evening = new Date('2026-01-05T13:30Z');
+    await tick(env, evening);
+    await tick(env, evening);
+    assert.equal(calls.length, beforeRetry + 2);
+    assert.deepEqual({...recorded('2026-01-05-19:00-' + data.preferences.habits[0].id)},
+        {attempt:2,outcome:'accepted',http_status:201});
+
+    // Honor a Retry-After longer than the inline retry window.
+    responses.push({status:429,headers:{'Retry-After':'60'}});
+    const beforeRateLimit = calls.length;
+    await tick(env, new Date('2026-01-07T02:30Z'));
+    assert.equal(calls.length, beforeRateLimit + 1);
+    assert.deepEqual({...recorded('2026-01-07-08:00-' + data.preferences.habits[0].id)},
+        {attempt:1,outcome:'rejected',http_status:429});
     assert.equal(await request('POST'), 200);
     response = 302;
     const beforeRedirect = calls.length;
