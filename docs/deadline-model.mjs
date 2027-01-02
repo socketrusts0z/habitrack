@@ -21,11 +21,12 @@ export function timeLabel(time) {
     });
 }
 
-export function occurrences(board, date, history, hidden = []) {
+export function occurrences(board, date, history, hidden = [], { includeHiddenTasks = false } = {}) {
     const weekday = new Date(date + 'T12:00').getDay();
     return (board.items || []).flatMap(item => {
         if (date < item.start || (item.until && date >= item.until)) return [];
         if (item.kind === 'habit' && hidden.includes(item.name)) return [];
+        if (!includeHiddenTasks && item.kind === 'task' && item.hidden) return [];
         const rule = item.rules.findLast(rule => rule.from <= date);
         if (!rule || (rule.days.length ? !rule.days.includes(weekday) : date !== item.start)) return [];
 

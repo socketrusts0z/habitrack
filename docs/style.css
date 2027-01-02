@@ -1258,3 +1258,13 @@ button, input, textarea, select { font-family: inherit; }
 @media (max-width: 600px) {
     #board-dialog.board-options { margin: auto auto max(12px, env(safe-area-inset-bottom)); }
 }
+
+#board-hidden-tasks { margin-top: 14px; }
+#board-hidden-tasks summary { cursor: pointer; color: var(--primary); font-weight: 650; padding-block: 9px; }
+#board-hidden-list { list-style: none; display: grid; gap: 6px; padding: 0; margin: 4px 0 0; }
+.board-hidden-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 6px 8px 6px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle-bg);
+}
+.board-hidden-row span { min-width: 0; overflow-wrap: anywhere; }
+.board-hidden-row button { min-height: 44px; flex-shrink: 0; }

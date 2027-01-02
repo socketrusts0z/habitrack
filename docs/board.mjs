@@ -1,6 +1,6 @@
 import {
     atTime, dayKey, daysOfWeek, moveDeadline, occurrences, reminderGroups, resultFor, shiftDay, timeLabel
-} from './deadline-model.mjs?v=44';
+} from './deadline-model.mjs?v=48';
 
 const key = 'deadline_board';
 const defaultBoard = () => ({ items: [], days: {}, snoozes: {}, lead: 30, morningEnd: '12:00' });
@@ -16,8 +16,12 @@ function mutate(change) {
         const state = await readBoard();
         await change(state);
         await setData(key, state);
+        return true;
     });
-    mutations = operation.catch(() => showToast('Could not update the deadline board'));
+    mutations = operation.catch(() => {
+        showToast('Could not update the deadline board');
+        return false;
+    });
     return mutations;
 }
 
@@ -250,6 +254,34 @@ async function archive(entry, date, convert = false) {
     }
 }
 
+async function setTaskHidden(id, hidden) {
+    const saved = await mutate(board => {
+        const task = board.items.find(item => item.id === id && item.kind === 'task');
+        if (task) task.hidden = hidden;
+    });
+    if (saved) showToast(hidden ? 'Task hidden. Unhide it in Settings → Deadline board.' : 'Task unhidden');
+}
+
+function renderHiddenTasks(board) {
+    const panel = el('board-hidden-tasks');
+    const list = el('board-hidden-list');
+    const tasks = board.items.filter(item => item.kind === 'task' && item.hidden);
+    panel.hidden = tasks.length === 0;
+    list.replaceChildren(...tasks.map(task => {
+        const row = make('li', '', 'board-hidden-row');
+        const unhide = button('Unhide', async () => {
+            unhide.disabled = true;
+            if (tasks.length === 1) el('board-settings').querySelector('button').focus();
+            else panel.querySelector('summary').focus();
+            await setTaskHidden(task.id, false);
+            unhide.disabled = false;
+        });
+        unhide.setAttribute('aria-label', 'Unhide ' + task.name);
+        row.append(make('span', task.name), unhide);
+        return row;
+    }));
+}
+
 function itemMenu(entry, date, all) {
     const open = dialog(entry.item.name);
     const fields = el('board-fields');
@@ -268,6 +300,7 @@ function itemMenu(entry, date, all) {
     if (entry.done) action('Edit completion time', () => editCompletion(entry, date));
     if (date < dayKey()) {
         if (!entry.done) action('Log completion time', () => editCompletion(entry, date));
+        if (entry.item.kind === 'task') action('Hide task', () => setTaskHidden(entry.item.id, true));
         open();
         return;
     }
@@ -279,7 +312,10 @@ function itemMenu(entry, date, all) {
         if (index < group.length - 1) action('Move down in this deadline', () => move(entry, date, entry.time, group[index + 2]?.item.id));
     }
     if (entry.rule.days.length) action('Change future deadlines', () => plan(entry.item.kind, entry));
-    if (entry.item.kind === 'task') action('Make task a habit', () => archive(entry, date, true));
+    if (entry.item.kind === 'task') {
+        action('Make task a habit', () => archive(entry, date, true));
+        action('Hide task', () => setTaskHidden(entry.item.id, true));
+    }
     if (!entry.item.until) action(entry.item.kind === 'task' ? 'Archive task' : 'Stop scheduling deadline', () => archive(entry, date), true);
     open();
 }
@@ -413,7 +449,7 @@ function renderTrends(board, history) {
     const today = dayKey();
     const counts = new Map();
     for (let offset = 0; offset < 30; offset++) {
-        for (const entry of occurrences(board, shiftDay(today, -offset), history)) {
+        for (const entry of occurrences(board, shiftDay(today, -offset), history, [], { includeHiddenTasks: true })) {
             if (entry.cutoff >= now) continue;
             const kind = entry.item.kind === 'task' ? 'Tasks' : 'Habits';
             for (const [id, label] of [[kind, kind], [entry.item.id, entry.item.name]]) {
@@ -443,6 +479,7 @@ async function render() {
     const date = editDate();
     renderBoard(board, date, occurrences(board, date, history, hidden));
     renderTrends(board, history);
+    renderHiddenTasks(board);
 }
 
 async function start() {
@@ -465,7 +502,7 @@ async function start() {
         if (event.key === key || event.key === 'habit_history') render();
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
-    setInterval(() => { if (!document.hidden && !el('board-dialog').open && !el('deadline-board').contains(document.activeElement)) render(); }, 60000);
+    setInterval(() => { if (!document.hidden && !el('board-dialog').open && !el('deadline-board').contains(document.activeElement) && !el('board-hidden-tasks').contains(document.activeElement)) render(); }, 60000);
     await render();
 }
 
