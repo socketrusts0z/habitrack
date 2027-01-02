@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=48">
+    <link rel="stylesheet" href="style.css?v=50">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -342,10 +342,9 @@
                         <input id="board-lead" type="number" min="0" max="180" value="30" step="1" required class="search-bar">
                         <button class="btn-primary">Save board settings</button>
                     </form>
-                    <details id="board-hidden-tasks" hidden>
-                        <summary>Hidden tasks</summary>
-                        <ul id="board-hidden-list"></ul>
-                    </details>
+                    <button id="board-hidden-tasks" type="button" aria-haspopup="dialog" hidden>
+                        Hidden tasks <span id="board-hidden-count"></span>
+                    </button>
                 </section>
                 <section id="notifications" class="reminder-ui" aria-labelledby="notify-heading">
                     <h3 id="notify-heading">Notifications</h3>
@@ -485,7 +484,7 @@
     </form>
 </dialog>
 <script src="script.js?v=46"></script>
-<script type="module" src="board.mjs?v=49"></script>
+<script type="module" src="board.mjs?v=50"></script>
 <script src="reminders.js?v=43"></script>
 <script src="mood.js?v=36"></script>
 <script src="github-sync.js?v=43"></script>

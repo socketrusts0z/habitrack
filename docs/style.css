@@ -1259,9 +1259,22 @@ button, input, textarea, select { font-family: inherit; }
     #board-dialog.board-options { margin: auto auto max(12px, env(safe-area-inset-bottom)); }
 }
 
-#board-hidden-tasks { margin-top: 14px; }
-#board-hidden-tasks summary { cursor: pointer; color: var(--primary); font-weight: 650; padding-block: 9px; }
-#board-hidden-list { list-style: none; display: grid; gap: 6px; padding: 0; margin: 4px 0 0; }
+#board-hidden-tasks {
+    width: 100%; min-height: 46px; margin-top: 12px; padding: 10px 14px; text-align: start;
+    color: var(--primary); background: var(--subtle-bg); border: 1px solid var(--border);
+    border-radius: 12px; cursor: pointer; font-weight: 650; font-size: .92rem;
+}
+#board-hidden-count { float: right; font-variant-numeric: tabular-nums; }
+#board-hidden-count::after { content: ' ›'; }
+#board-fields:has(#board-hidden-list) { margin-bottom: 0; gap: 10px; }
+#board-hidden-list {
+    list-style: none; display: grid; gap: 6px; padding: 0; margin: 0;
+    max-height: min(45dvh, 26rem); overflow-y: auto; overscroll-behavior: contain;
+}
+.board-hidden-footer { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.board-hidden-footer span { flex: 1; text-align: center; }
+.board-hidden-footer button { min-height: 44px; }
+.board-hidden-footer button:disabled { opacity: .5; cursor: default; }
 .board-hidden-row {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 6px 8px 6px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle-bg);

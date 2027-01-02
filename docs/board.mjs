@@ -262,24 +262,92 @@ async function setTaskHidden(id, hidden) {
     if (saved) showToast(hidden ? 'Task hidden. Unhide it in Settings → Task Board.' : 'Task unhidden');
 }
 
+let refreshHiddenSheet;
+
+function openHiddenTasks() {
+    const open = dialog('Hidden tasks');
+    const search = make('input', '', 'search-bar');
+    search.type = 'search';
+    search.placeholder = 'Search hidden tasks';
+    search.setAttribute('aria-label', search.placeholder);
+    const list = make('ul');
+    list.id = 'board-hidden-list';
+    const status = make('span', '', 'board-muted');
+    status.setAttribute('role', 'status');
+    const previous = button('Previous', () => changePage(-1));
+    const next = button('Next', () => changePage(1));
+    const footer = make('div', '', 'board-hidden-footer');
+    footer.append(previous, status, next);
+    el('board-fields').append(search, list, footer);
+
+    const pageSize = 15;
+    const collator = new Intl.Collator(undefined, { numeric: true });
+    let page = 0;
+    let tasks = [];
+
+    function changePage(delta) {
+        page += delta;
+        list.scrollTop = 0;
+        updateList();
+    }
+
+    function updateList() {
+        const query = search.value.trim().toLocaleLowerCase();
+        const matches = tasks.filter(task => task.name.toLocaleLowerCase().includes(query));
+        const pages = Math.ceil(matches.length / pageSize);
+        page = Math.max(0, Math.min(page, pages - 1));
+        const offset = page * pageSize;
+        const visible = matches.slice(offset, offset + pageSize);
+        previous.hidden = next.hidden = pages <= 1;
+        previous.disabled = page === 0;
+        next.disabled = page + 1 >= pages;
+        status.textContent = matches.length
+            ? `${offset + 1}–${offset + visible.length} of ${matches.length}`
+            : 'No matching tasks';
+        const scrollTop = list.scrollTop;
+        list.replaceChildren(...visible.map(task => {
+            const row = make('li', '', 'board-hidden-row');
+            const unhide = button('Unhide', async () => {
+                unhide.disabled = true;
+                await setTaskHidden(task.id, false);
+                unhide.disabled = false;
+            });
+            unhide.setAttribute('aria-label', 'Unhide ' + task.name);
+            row.append(make('span', task.name), unhide);
+            return row;
+        }));
+        list.scrollTop = scrollTop;
+    }
+
+    search.oninput = () => {
+        page = 0;
+        list.scrollTop = 0;
+        updateList();
+    };
+    const sheet = el('board-dialog');
+    sheet.addEventListener('close', () => {
+        refreshHiddenSheet = null;
+        tasks = [];
+        list.replaceChildren();
+    }, { once: true });
+    refreshHiddenSheet = hidden => {
+        if (!hidden.length) {
+            sheet.close();
+            el('board-settings').querySelector('button').focus();
+            return;
+        }
+        tasks = hidden.sort((a, b) => collator.compare(a.name, b.name));
+        updateList();
+    };
+    open();
+    render();
+}
+
 function renderHiddenTasks(board) {
-    const panel = el('board-hidden-tasks');
-    const list = el('board-hidden-list');
     const tasks = board.items.filter(item => item.kind === 'task' && item.hidden);
-    panel.hidden = tasks.length === 0;
-    list.replaceChildren(...tasks.map(task => {
-        const row = make('li', '', 'board-hidden-row');
-        const unhide = button('Unhide', async () => {
-            unhide.disabled = true;
-            if (tasks.length === 1) el('board-settings').querySelector('button').focus();
-            else panel.querySelector('summary').focus();
-            await setTaskHidden(task.id, false);
-            unhide.disabled = false;
-        });
-        unhide.setAttribute('aria-label', 'Unhide ' + task.name);
-        row.append(make('span', task.name), unhide);
-        return row;
-    }));
+    el('board-hidden-tasks').hidden = !tasks.length;
+    el('board-hidden-count').textContent = tasks.length;
+    refreshHiddenSheet?.(tasks);
 }
 
 function itemMenu(entry, date, all) {
@@ -483,6 +551,7 @@ async function render() {
 }
 
 async function start() {
+    el('board-hidden-tasks').onclick = openHiddenTasks;
     el('board-add-task').onclick = () => plan('task');
     el('splash-task').onclick = () => plan('task');
     el('board-close').onclick = () => el('board-dialog').close();
@@ -502,7 +571,7 @@ async function start() {
         if (event.key === key || event.key === 'habit_history') render();
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
-    setInterval(() => { if (!document.hidden && !el('board-dialog').open && !el('deadline-board').contains(document.activeElement) && !el('board-hidden-tasks').contains(document.activeElement)) render(); }, 60000);
+    setInterval(() => { if (!document.hidden && !el('board-dialog').open && !el('deadline-board').contains(document.activeElement)) render(); }, 60000);
     await render();
 }
 
