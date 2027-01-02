@@ -52,3 +52,19 @@ test('grouping excludes completed items, redacts names, and carries midnight rem
     assert.equal(midnight.forDate,date);
     assert.equal(midnight.time,'23:40');
 });
+
+test('the full displayed deadline minute counts as on time', async () => {
+    const {atTime, occurrences, moveDeadline, resultFor} = await import('../docs/deadline-model.mjs');
+    const date = '2027-01-01';
+    const [entry] = occurrences(fixture(), date, []);
+    const cutoff = atTime(date, '09:00');
+    const lastMillisecond = cutoff + 59_999;
+    const nextMinute = cutoff + 60_000;
+    assert.equal(resultFor({...entry, done: true, completedAt: lastMillisecond}, lastMillisecond), 'onTime');
+    assert.equal(resultFor({...entry, done: true, completedAt: cutoff}, lastMillisecond), 'onTime');
+    assert.equal(resultFor({...entry, done: true, completedAt: nextMinute}, nextMinute), 'late');
+    assert.equal(resultFor(entry, lastMillisecond), 'pending');
+    assert.equal(resultFor(entry, nextMinute), 'missed');
+    assert.equal(moveDeadline(entry, date, '10:00', lastMillisecond).cutoff, atTime(date, '10:00'));
+    assert.equal(moveDeadline(entry, date, '10:00', nextMinute).cutoff, cutoff);
+});

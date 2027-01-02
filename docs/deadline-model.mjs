@@ -44,15 +44,20 @@ export function occurrences(board, date, history, hidden = [], { includeHiddenTa
     }).sort((a, b) => a.time.localeCompare(b.time) || a.order - b.order);
 }
 
+export function hasDeadlinePassed(cutoff, timestamp) {
+    // Deadlines are set to the minute, so that entire minute is on time.
+    return timestamp >= cutoff + 60_000;
+}
+
 export function resultFor(entry, now) {
     if (entry.done && !Number.isFinite(entry.completedAt)) return 'unknown';
-    if (entry.done) return entry.completedAt <= entry.cutoff ? 'onTime' : 'late';
-    return now > entry.cutoff ? 'missed' : 'pending';
+    if (entry.done) return hasDeadlinePassed(entry.cutoff, entry.completedAt) ? 'late' : 'onTime';
+    return hasDeadlinePassed(entry.cutoff, now) ? 'missed' : 'pending';
 }
 
 export function moveDeadline(entry, date, time, now) {
     const deadline = atTime(date, time);
-    const preserve = entry.cutoff !== entry.deadline || now > entry.cutoff;
+    const preserve = entry.cutoff !== entry.deadline || hasDeadlinePassed(entry.cutoff, now);
     return { time, deadline, cutoff: preserve ? entry.cutoff : deadline };
 }
 

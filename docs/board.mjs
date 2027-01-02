@@ -1,6 +1,6 @@
 import {
-    atTime, dayKey, daysOfWeek, moveDeadline, occurrences, reminderGroups, resultFor, shiftDay, timeLabel
-} from './deadline-model.mjs?v=48';
+    atTime, dayKey, daysOfWeek, hasDeadlinePassed, moveDeadline, occurrences, reminderGroups, resultFor, shiftDay, timeLabel
+} from './deadline-model.mjs?v=51';
 
 const key = 'deadline_board';
 const defaultBoard = () => ({ items: [], days: {}, snoozes: {}, lead: 30, morningEnd: '12:00' });
@@ -225,6 +225,7 @@ function editCompletion(entry, date) {
     const value = actual ? [actual.getHours(), actual.getMinutes()].map(n => String(n).padStart(2, '0')).join(':') : entry.time;
     const picker = input('Completed at', 'time', value);
     commit(async () => {
+        if (entry.done && actual && picker.value === value) return;
         const time = atTime(date, picker.value);
         if (time > Date.now()) { showToast('Choose a time that has already passed'); return false; }
         await check(entry, date, true, time);
@@ -241,7 +242,7 @@ async function archive(entry, date, convert = false) {
     await mutate(board => {
         const item = board.items.find(item => item.id === entry.item.id);
         if (!item) return;
-        const from = convert ? shiftDay(today, 1) : date === today && (entry.done || Date.now() > entry.cutoff) ? shiftDay(today, 1) : date;
+        const from = convert ? shiftDay(today, 1) : date === today && (entry.done || hasDeadlinePassed(entry.cutoff, Date.now())) ? shiftDay(today, 1) : date;
         item.until = from;
         if (convert) board.items.push({
             id: crypto.randomUUID(), kind: 'habit', name: item.name, start: from,
@@ -518,7 +519,7 @@ function renderTrends(board, history) {
     const counts = new Map();
     for (let offset = 0; offset < 30; offset++) {
         for (const entry of occurrences(board, shiftDay(today, -offset), history, [], { includeHiddenTasks: true })) {
-            if (entry.cutoff >= now) continue;
+            if (!hasDeadlinePassed(entry.cutoff, now)) continue;
             const kind = entry.item.kind === 'task' ? 'Tasks' : 'Habits';
             for (const [id, label] of [[kind, kind], [entry.item.id, entry.item.name]]) {
                 const row = counts.get(id) || { label, onTime:0, late:0, missed:0, unknown:0 };
