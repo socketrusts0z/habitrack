@@ -35,15 +35,18 @@ export function validate(p) {
             Array.isArray(h.days) && h.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6));
 }
 
+function quietAt(quiet, time) {
+    if (!quiet) return false;
+    const [from, until] = quiet;
+    return from < until ? time >= from && time < until : time >= from || time < until;
+}
+
 export function due(p, date) {
     const { key, weekday, time } = localTime(date, p.zone);
-    if (p.quiet) {
-        const [from, until] = p.quiet;
-        if (from < until ? time >= from && time < until : time >= from || time < until) return [];
-    }
+    if (quietAt(p.quiet, time)) return [];
     const messages = [];
-    function add(type, title, body, target = 'today') {
-        messages.push({ tag: [key, time, type].join('-'), target,
+    function add(type, title, body, target = 'today', slotDate = key, slotTime = time) {
+        messages.push({ tag: [slotDate, slotTime, type].join('-'), target,
             title: p.private ? 'HabiTrack' : title,
             body: p.private ? 'Open your dashboard for a reminder.' : body });
     }
@@ -73,7 +76,11 @@ export function due(p, date) {
         add('protein', 'Protein check-in', today ? p.remaining + 'g to reach your goal.' : 'Log today’s protein.', 'protein');
     }
     for (const group of p.board || []) {
-        if (group.date !== key || group.time !== time) continue;
+        // A late sync or skipped tick can still deliver until the deadline minute ends.
+        // Reuse the scheduled slot so D1 suppresses duplicates across ticks and syncs.
+        if (group.date > key || (group.date === key && group.time > time)) continue;
+        if (group.forDate < key || (group.forDate === key && group.deadline < time)) continue;
+        if (quietAt(p.quiet, group.time)) continue;
         const [hour, minute] = group.deadline.split(':').map(Number);
         const label = (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' a.m.' : ' p.m.');
         const rest = group.count - group.names.length;
@@ -81,7 +88,21 @@ export function due(p, date) {
         const body = group.names.length ? 'Still open: ' + group.names.join(', ') +
             (rest > 0 ? ' and ' + rest + ' more.' : '.') : count;
         add('board-' + group.forDate + '-' + group.deadline, label + ' deadline', body,
-            'board:' + group.forDate + ':' + group.deadline);
+            'board:' + group.forDate + ':' + group.deadline, group.date, group.time);
+    }
+    return messages;
+}
+
+// Recover short scheduling gaps for habit and smart reminders without replaying yesterday.
+export function pendingMessages(p, date) {
+    const current = localTime(date, p.zone);
+    if (quietAt(p.quiet, current.time)) return [];
+    const messages = due(p, date);
+    const regular = { ...p, board: [] };
+    for (let minutes = 1; minutes <= 2; minutes++) {
+        const previous = new Date(date.getTime() - minutes * 60000);
+        if (localTime(previous, p.zone).key !== current.key) break;
+        messages.push(...due(regular, previous));
     }
     return messages;
 }

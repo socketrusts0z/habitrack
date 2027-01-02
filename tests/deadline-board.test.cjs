@@ -68,3 +68,16 @@ test('the full displayed deadline minute counts as on time', async () => {
     assert.equal(moveDeadline(entry, date, '10:00', lastMillisecond).cutoff, atTime(date, '10:00'));
     assert.equal(moveDeadline(entry, date, '10:00', nextMinute).cutoff, cutoff);
 });
+
+test('a task added inside its reminder window stays scheduled until completion or expiry', async () => {
+    const {atTime, reminderGroups} = await import('../docs/deadline-model.mjs');
+    const board = fixture();
+    const day = '2027-01-01';
+    const group = time => reminderGroups(board, [], [], day, false, atTime(day, time))
+        .find(item => item.forDate === day && item.deadline === '09:00');
+    assert.equal(group('08:45').time, '08:30');
+    assert.equal(group('09:00:30').time, '08:30');
+    assert.equal(group('09:01'), undefined);
+    board.days[day] = {shake: {performed: 1}};
+    assert.equal(group('08:45'), undefined);
+});

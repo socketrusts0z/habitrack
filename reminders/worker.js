@@ -1,5 +1,5 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push';
-import { due, validate } from './schedule.js';
+import { pendingMessages, validate } from './schedule.js';
 
 function validSubscription(sub) {
     try {
@@ -88,7 +88,7 @@ export async function tick(env, date) {
     await db.prepare('DELETE FROM deliveries WHERE created < ?').bind(date.getTime() - 172800000).run();
     const { results } = await db.prepare('SELECT * FROM devices').all();
     for (const row of results) {
-        const messages = due(JSON.parse(row.preferences), date);
+        const messages = pendingMessages(JSON.parse(row.preferences), date);
         for (const message of messages) {
             // Claim a local wall-clock slot once, including during a DST fallback.
             const claim = await db.prepare(`INSERT OR IGNORE INTO deliveries(device,slot,created)

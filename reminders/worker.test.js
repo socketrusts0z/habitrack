@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { randomBytes, generateKeyPairSync } from 'node:crypto';
-import { due, validate } from './schedule.js';
+import { due, pendingMessages, validate } from './schedule.js';
 import worker, { tick } from './worker.js';
 
 const monday = new Date('2026-01-05T02:30:00Z');
@@ -100,6 +100,7 @@ test('device authorization, real push encryption, duplicate claims and expired s
     });
     await tick(env, monday);
     await tick(env, monday);
+    await tick(env, new Date(+monday + 60000));
     assert.equal(calls.length, 1);
     assert.equal(calls[0].options.redirect, 'manual');
     const headers = new Headers(calls[0].options.headers);
@@ -155,4 +156,33 @@ test('sends one combined deadline alert for its local minute and honors privacy 
     assert.deepEqual(due(prefs, monday), []);
     prefs.board[0].time = '99:10';
     assert.equal(validate(prefs), false);
+});
+
+test('late deadline sync keeps the original claim, respects quiet hours and expires after the deadline', () => {
+    const p = preferences();
+    p.habits = [];
+    const group = {date:p.date, forDate:p.date, time:'08:00', deadline:'08:30', count:1, names:['Read']};
+    p.board = [group];
+    const after = minutes => pendingMessages(p, new Date(+monday + minutes * 60000));
+    const original = after(0)[0].tag;
+    assert.equal(after(15)[0].tag, original);
+    assert.equal(after(30)[0].tag, original);
+    assert.deepEqual(after(31), []);
+    p.quiet = ['07:45','08:10'];
+    assert.deepEqual(after(15), []);
+    p.quiet = ['08:10','08:20'];
+    assert.deepEqual(after(15), []);
+    p.quiet = null;
+    group.time = '08:25';
+    assert.deepEqual(after(20), []);
+    assert.notEqual(after(25)[0].tag, original);
+});
+
+test('a missed habit or smart reminder tick can catch up for two minutes', () => {
+    const p = preferences();
+    p.smart.morning = '08:00';
+    assert.deepEqual(pendingMessages(p, new Date(+monday + 120000)), due(p, monday));
+    assert.deepEqual(pendingMessages(p, new Date(+monday + 180000)), []);
+    p.habits[0].done = true;
+    assert.deepEqual(pendingMessages(p, new Date(+monday + 60000)), []);
 });

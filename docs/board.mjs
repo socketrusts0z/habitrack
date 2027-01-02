@@ -1,6 +1,6 @@
 import {
     atTime, dayKey, daysOfWeek, hasDeadlinePassed, moveDeadline, occurrences, reminderGroups, resultFor, shiftDay, timeLabel
-} from './deadline-model.mjs?v=51';
+} from './deadline-model.mjs?v=52';
 
 const key = 'deadline_board';
 const defaultBoard = () => ({ items: [], days: {}, snoozes: {}, lead: 30, morningEnd: '12:00' });
@@ -142,12 +142,20 @@ async function plan(kind, entry, habitName) {
             hint.textContent = lead ? `Alerts ${lead} min before if unfinished.` : 'Alerts at the deadline if unfinished.';
             return;
         }
+        const firstDay = date?.value || (scheduled ? entry.item.start : shiftDay(dayKey(), 1));
+        const deadline = atTime(firstDay, time.value);
+        const now = Date.now();
+        if (deadline > now && deadline - lead * 60000 <= now) {
+            hint.textContent = 'Reminder time has passed. A synced reminder can still arrive by the deadline.';
+            return;
+        }
         const clockMinute = (reminderMinute + 1440) % 1440;
         const clock = [Math.floor(clockMinute / 60), clockMinute % 60]
             .map(value => String(value).padStart(2, '0')).join(':');
         const timing = reminderMinute < 0 ? ' the day before' : '';
         hint.textContent = `Alerts at ${timeLabel(clock)}${timing} if unfinished.`;
     }
+    date?.addEventListener('input', updateReminderHint);
     time.addEventListener('input', updateReminderHint);
     reminder.field.addEventListener('change', updateReminderHint);
     updateReminderHint();

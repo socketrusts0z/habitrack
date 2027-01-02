@@ -151,7 +151,7 @@
         }));
         const grams = protein.find(item => item.date === date)?.protein_grams || 0;
         const remaining = prefs.smart.protein ? Math.max(0, Math.ceil(proteinGoal - grams)) : 0;
-        const board = await window.deadlineBoard?.snapshot(history, hidden, date, prefs.private) || [];
+        const board = await window.deadlineBoard.snapshot(history, hidden, date, prefs.private);
         return { habits: progress, date, zone: zone(), smart: prefs.smart, quiet: prefs.quiet, private: prefs.private, remaining, board };
     }
 
@@ -160,8 +160,10 @@
         if (connection.token) headers.Authorization = 'Bearer ' + connection.token;
         if (code) headers['X-Pairing-Code'] = code;
         if (body) headers['Content-Type'] = 'application/json';
+        const payload = JSON.stringify(body);
+        const keepalive = method === 'PUT' && new Blob([payload]).size <= 60 * 1024;
         const result = await fetch(connection.url + path, {
-            method, headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(15000)
+            method, headers, keepalive, body: payload, redirect: 'error', signal: AbortSignal.timeout(15000)
         });
         if (!result.ok) {
             const error = new Error('Reminder service error');
@@ -181,7 +183,7 @@
         if (!device()) return;
         dirty = true;
         clearTimeout(timer);
-        timer = setTimeout(sync, 150);
+        timer = setTimeout(sync, document.hidden ? 0 : 150);
     }
     async function sync() {
         const connection = device();
@@ -318,6 +320,10 @@
         });
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') scheduleSync();
+            else if (dirty) {
+                clearTimeout(timer);
+                sync();
+            }
         });
         function refreshClock() {
             if (!device() || (lastDay === getLocalDateString() && lastZone === zone())) return;

@@ -66,13 +66,13 @@ export function reminderGroups(board, history, hidden, today, privateMode, now) 
     for (let offset = 0; offset < 7; offset++) {
         const date = shiftDay(today, offset);
         const pending = occurrences(board, date, history, hidden)
-            .filter(entry => entry.rule.reminder && !entry.done && entry.deadline > now);
+            .filter(entry => entry.rule.reminder && !entry.done && !hasDeadlinePassed(entry.deadline, now));
         for (const time of new Set(pending.map(entry => entry.time))) {
             const entries = pending.filter(entry => entry.time === time);
             const scheduled = entries[0].deadline - (board.lead ?? 30) * 60000;
             const snooze = board.snoozes?.[date]?.[time];
             const dueAt = snooze ?? scheduled;
-            if (dueAt > entries[0].deadline || dueAt < now - 60000) continue;
+            if (dueAt > entries[0].deadline) continue;
             // Send clock time in the device's zone, keeping the deadline date separate for midnight offsets.
             const reminder = new Date(dueAt);
             const minute = [reminder.getHours(), reminder.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
