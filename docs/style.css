@@ -1079,7 +1079,6 @@ button, input, textarea, select { font-family: inherit; }
 .board-intro h2 { margin: 0; font-size: clamp(1.15rem, 3vw, 1.4rem); }
 #board-add-task { min-height: 44px; padding: 8px 12px; border-radius: 14px; font-size: .88rem; }
 .board-intro:has(+ #board-columns:empty) { margin-bottom: 0; }
-#board-fields > .board-secondary { min-height: 44px; text-align: start; padding-inline: 14px; }
 #board-fields > :is(p, strong) { margin: 0; overflow-wrap: anywhere; }
 #board-fields .board-error { color: var(--danger); font-size: .85rem; }
 .board-secondary, .board-group-heading button {
@@ -1230,4 +1229,32 @@ button, input, textarea, select { font-family: inherit; }
 }
 @media (prefers-reduced-motion: no-preference) {
     :root:not([data-effects=off]) #board-dialog[open] { animation: sheet-in .23s cubic-bezier(.2,.8,.25,1); }
+}
+
+/* The board action sheet shares the card palette and keeps actions in a single list. */
+#board-dialog.board-options {
+    width: min(calc(100% - 24px), 400px);
+    border-radius: 24px;
+    padding: 14px;
+    box-shadow: 0 18px 60px #10261e38;
+}
+#board-dialog.board-options::backdrop { background: #10261e55; backdrop-filter: blur(1px); }
+.board-options .board-dialog-heading { padding-inline-start: 8px; }
+.board-options #board-fields { gap: 12px; margin: 0; }
+.board-options-time { padding-inline: 8px; color: var(--text-muted); font-size: .82rem; }
+.board-option-list { background: var(--subtle-bg); border: 1px solid var(--border); border-radius: 16px; }
+.board-option {
+    display: block; width: 100%; min-height: 46px; padding: 10px 14px;
+    color: var(--text-main); background: transparent; border: 0; border-radius: 0;
+    font-size: .92rem; font-weight: 620; text-align: start; cursor: pointer;
+}
+.board-option + .board-option { border-top: 1px solid var(--border); }
+.board-option:first-child { border-radius: 15px 15px 0 0; }
+.board-option:last-child { border-radius: 0 0 15px 15px; }
+.board-option:only-child { border-radius: 15px; }
+.board-option:is(:hover, :active, :focus-visible) { background: var(--surface); }
+.board-option:focus-visible { outline-offset: -3px; }
+.board-option-danger { color: var(--danger); }
+@media (max-width: 600px) {
+    #board-dialog.board-options { margin: auto auto max(12px, env(safe-area-inset-bottom)); }
 }

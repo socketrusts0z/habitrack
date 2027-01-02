@@ -62,6 +62,7 @@ function checkbox(label, checked) {
 }
 
 function dialog(title, saveLabel) {
+    el('board-dialog').classList.remove('board-options');
     el('board-dialog-title').textContent = title;
     el('board-fields').replaceChildren();
     el('board-dialog-save').textContent = saveLabel || '';
@@ -122,13 +123,30 @@ async function plan(kind, entry, habitName) {
     const reminder = checkbox('Include in deadline reminder', entry?.rule.reminder ?? false);
     reminder.wrapper.classList.add('board-reminder-choice');
     const lead = state.lead ?? 30;
-    const hint = make('p',lead ? `Remind me ${lead} min before if unfinished.` : 'Remind me at the deadline if unfinished.', 'board-muted');
+    const hint = make('p', '', 'board-muted');
+    hint.id = 'board-reminder-hint';
+    reminder.field.setAttribute('aria-describedby', hint.id);
     const error = make('p', '', 'board-error');
     error.setAttribute('role', 'alert');
     error.hidden = true;
     fields.append(reminder.wrapper, hint, error);
-    hint.hidden = !reminder.field.checked;
-    reminder.field.onchange = () => { hint.hidden = !reminder.field.checked; };
+    function updateReminderHint() {
+        hint.hidden = !reminder.field.checked;
+        const [hours, minutes] = time.value.split(':').map(Number);
+        const reminderMinute = hours * 60 + minutes - lead;
+        if (!Number.isFinite(reminderMinute)) {
+            hint.textContent = lead ? `Alerts ${lead} min before if unfinished.` : 'Alerts at the deadline if unfinished.';
+            return;
+        }
+        const clockMinute = (reminderMinute + 1440) % 1440;
+        const clock = [Math.floor(clockMinute / 60), clockMinute % 60]
+            .map(value => String(value).padStart(2, '0')).join(':');
+        const timing = reminderMinute < 0 ? ' the day before' : '';
+        hint.textContent = `Alerts at ${timeLabel(clock)}${timing} if unfinished.`;
+    }
+    time.addEventListener('input', updateReminderHint);
+    reminder.field.addEventListener('change', updateReminderHint);
+    updateReminderHint();
     const invalid = message => {
         error.textContent = message;
         error.hidden = false;
@@ -235,10 +253,18 @@ async function archive(entry, date, convert = false) {
 function itemMenu(entry, date, all) {
     const open = dialog(entry.item.name);
     const fields = el('board-fields');
-    const action = (label, run) => fields.append(button(label, () => {
-        el('board-dialog').close();
-        return run();
-    }));
+    el('board-dialog').classList.add('board-options');
+    fields.append(make('p', 'By ' + timeLabel(entry.time), 'board-options-time'));
+    const actions = make('div', '', 'board-option-list');
+    fields.append(actions);
+    const action = (label, run, destructive = false) => {
+        const control = button(label, () => {
+            el('board-dialog').close();
+            return run();
+        }, 'board-option');
+        if (destructive) control.classList.add('board-option-danger');
+        actions.append(control);
+    };
     if (entry.done) action('Edit completion time', () => editCompletion(entry, date));
     if (date < dayKey()) {
         if (!entry.done) action('Log completion time', () => editCompletion(entry, date));
@@ -254,7 +280,7 @@ function itemMenu(entry, date, all) {
     }
     if (entry.rule.days.length) action('Change future deadlines', () => plan(entry.item.kind, entry));
     if (entry.item.kind === 'task') action('Make task a habit', () => archive(entry, date, true));
-    if (!entry.item.until) action(entry.item.kind === 'task' ? 'Archive task' : 'Stop scheduling deadline', () => archive(entry, date));
+    if (!entry.item.until) action(entry.item.kind === 'task' ? 'Archive task' : 'Stop scheduling deadline', () => archive(entry, date), true);
     open();
 }
 
