@@ -81,34 +81,27 @@ function dialog(title, saveLabel) {
     };
 }
 
-async function plan(kind, entry) {
+async function plan(kind, entry, habitName) {
     const state = await readBoard();
-    const {habits, hidden} = await getHabitLists();
-    const available = habits.filter(name => !hidden.includes(name) &&
-        !state.items.some(item => item.kind === 'habit' && item.name === name && !item.until));
-    if (!entry && kind === 'habit' && !available.length) {
-        showToast('Create or unhide a habit first, or move an existing deadline');
-        return;
-    }
-    const future = Boolean(entry);
-    const commit = dialog(future ? 'Change future deadlines' : kind === 'habit' ? 'Add habit deadline' : 'Add task', 'Save');
-    let title;
-    if (future) {
-        el('board-fields').append(make('p', entry.item.name));
-        el('board-fields').append(make('p', 'Applies from tomorrow. Today and past deadlines stay as recorded.', 'board-muted'));
-    } else if (kind === 'task') {
-        title = input('Task name', 'text');
-        title.maxLength = 100;
-    } else {
-        const label = make('label', 'Habit');
-        title = make('select');
-        title.setAttribute('aria-label', 'Habit');
-        title.className = 'search-bar';
-        available.forEach(name => title.append(new Option(name, name)));
-        label.append(title);
-        el('board-fields').append(label);
+    if (habitName) {
+        const item = state.items.find(item => item.kind === 'habit' && item.name === habitName && !item.until);
+        if (item) entry = { item, rule: item.rules.at(-1) };
     }
     const today = dayKey();
+    const future = Boolean(entry);
+    const scheduled = future && entry.item.start > today;
+    const commit = dialog(future ? 'Change future deadlines' : kind === 'habit' ? 'Set deadline' : 'Add task', 'Save');
+    const fields = el('board-fields');
+    let title;
+    if (future || habitName) {
+        fields.append(make('strong', entry?.item.name || habitName));
+        if (future) fields.append(make('p', scheduled
+            ? 'Starts ' + new Date(entry.item.start + 'T12:00').toLocaleDateString() + '.'
+            : 'Applies from tomorrow. Today and past deadlines stay as recorded.', 'board-muted'));
+    } else {
+        title = input('Task name', 'text');
+        title.maxLength = 100;
+    }
     const timing = make('div', '', 'board-timing');
     el('board-fields').append(timing);
     const date = future ? null : input(kind === 'task' ? 'Date or first day' : 'Start date', 'date',
@@ -128,13 +121,25 @@ async function plan(kind, entry) {
     el('board-fields').append(weekdays);
     const reminder = checkbox('Include in deadline reminder', entry?.rule.reminder ?? false);
     reminder.wrapper.classList.add('board-reminder-choice');
-    el('board-fields').append(reminder.wrapper);
+    const lead = state.lead ?? 30;
+    const hint = make('p',lead ? `Remind me ${lead} min before if unfinished.` : 'Remind me at the deadline if unfinished.', 'board-muted');
+    const error = make('p', '', 'board-error');
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    fields.append(reminder.wrapper, hint, error);
+    hint.hidden = !reminder.field.checked;
+    reminder.field.onchange = () => { hint.hidden = !reminder.field.checked; };
+    const invalid = message => {
+        error.textContent = message;
+        error.hidden = false;
+        return false;
+    };
     commit(async () => {
         const days = dayOptions.filter(option => option.field.checked).map(option => option.day);
-        if ((kind === 'habit' || future) && !days.length) { showToast('Choose at least one weekday'); return false; }
-        const name = entry?.item.name || title.value.trim();
-        if (!name) { showToast('Enter a name'); return false; }
-        const from = future ? shiftDay(dayKey(), 1) : date.value;
+        if ((kind === 'habit' || future) && !days.length) return invalid('Choose at least one weekday.');
+        const name = entry?.item.name || habitName || title.value.trim();
+        if (!name) return invalid('Enter a task name.');
+        const from = scheduled ? entry.item.start : future ? shiftDay(dayKey(), 1) : date.value;
         await mutate(board => {
             const rule = { from, time: time.value, days, reminder: reminder.field.checked };
             if (future) {
@@ -338,10 +343,7 @@ function snooze(date, time) {
 function renderBoard(board, date, entries) {
     const target = el('board-columns');
     target.replaceChildren();
-    if (!entries.length) {
-        target.append(make('p', 'Add a task or a habit deadline to start planning this day.', 'board-empty'));
-        return;
-    }
+    if (!entries.length) return;
     const sections = [
         ['Morning', '05:00', board.morningEnd, 'morning'],
         ['Afternoon', board.morningEnd, '17:00', 'afternoon'],
@@ -420,7 +422,6 @@ async function render() {
 async function start() {
     el('board-add-task').onclick = () => plan('task');
     el('splash-task').onclick = () => plan('task');
-    el('board-add-habit').onclick = () => plan('habit');
     el('board-close').onclick = () => el('board-dialog').close();
     el('date').addEventListener('change', render);
     const state = await readBoard();
@@ -443,6 +444,7 @@ async function start() {
 }
 
 window.deadlineBoard = {
+    editHabit: name => plan('habit', null, name),
     start,
     changed: changed => { if ([key,'habit_history','hidden_habits','habits_list'].includes(changed)) render(); },
     removeHabit: name => mutate(async board => {

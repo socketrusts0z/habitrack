@@ -37,7 +37,7 @@ The latest local state syncs on connection, progress changes, returning online w
 
 ## Deadline board
 
-Use **Today → Add task** or **Add habit deadline** to put cards on the board. Each card can opt in to the grouped deadline reminder. The lead time is shared and can be changed in **Settings → Deadline board**. The Worker gets up to a week of upcoming groups from the device, including deadline and reminder times, pending counts, and up to three names if notification privacy is off. Reopen the app to refresh upcoming groups and sync changes made while offline.
+Use **Today → Add task** or **a habit’s ⋮ menu → Deadline** to put cards on the board. Each card can opt in to the grouped deadline reminder. The lead time is shared and can be changed in **Settings → Deadline board**. The Worker gets up to a week of upcoming groups from the device, including deadline and reminder times, pending counts, and up to three names if notification privacy is off. Reopen the app to refresh upcoming groups and sync changes made while offline.
 
 Uploads to the Worker use HTTPS. The Worker needs to read scheduling details to deliver reminders and stores the snapshot in D1. With notification privacy on, deadline-group names stay on the device and push messages are generic. The Web Push payload sent by the Worker is encrypted for the subscribed device.
 

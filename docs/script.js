@@ -704,6 +704,11 @@ function setupEventListeners() {
         } catch { alert("Invalid JSON file"); }
     };
 
+    el('deadline-option').onclick = () => {
+        el('custom-context-menu').classList.add('hidden');
+        window.deadlineBoard.editHabit(habitToDelete);
+    };
+
     el('set-default-option').onclick = async () => {
         if (habitToDelete) {
             await setData('default_habit', habitToDelete);
@@ -1382,10 +1387,22 @@ function openHabitContextMenu(habitName, anchorEl) {
     menu.classList.remove('hidden');
     const r = anchorEl.getBoundingClientRect();
     lastMenuAnchorRect = r;
-    const m = menu.getBoundingClientRect();
-    const left = Math.max(8, r.right + window.scrollX - m.width);
-    const top = r.bottom + window.scrollY + 6;
-    menu.style.cssText = `top:${top}px;left:${left}px;`;
+    const nav = document.querySelector('.mobile-tabs').getBoundingClientRect();
+    const bottom = Math.min(window.innerHeight, nav.height ? nav.top : window.innerHeight) - 8;
+    menu.style.maxHeight = Math.max(88, bottom - 8) + 'px';
+    menu.scrollTop = 0;
+    const {width, height} = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.right, window.innerWidth - 8) - width);
+    const top = r.bottom + 6 + height <= bottom ? r.bottom + 6 : Math.max(8, Math.min(r.top - 6 - height, bottom - height));
+    menu.style.left = left + window.scrollX + 'px';
+    menu.style.top = top + window.scrollY + 'px';
+    menu.querySelector('button').focus({preventScroll: true});
+    menu.onkeydown = event => {
+        if (event.key === 'Escape') {
+            menu.classList.add('hidden');
+            anchorEl.focus({preventScroll: true});
+        }
+    };
 }
 
 function updateStatCard(cont, existingCards, title, val, streak = 0, pb = 0, displayTitle = null, toggleMeta = null) {
