@@ -1281,3 +1281,27 @@ button, input, textarea, select { font-family: inherit; }
 }
 .board-hidden-row span { min-width: 0; overflow-wrap: anywhere; }
 .board-hidden-row button { min-height: 44px; flex-shrink: 0; }
+
+#deadline-trends { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 10px; }
+.board-trend-summary, .board-trend-detail {
+    display: grid; gap: 8px; min-width: 0; padding: 14px; text-align: start;
+    background: var(--subtle-bg); border: 1px solid var(--border); border-radius: 16px;
+    color: var(--text-main); font-size: .94rem; font-variant-numeric: tabular-nums;
+}
+.board-trend-summary { cursor: pointer; }
+.board-trend-summary:is(:hover, :focus-visible) { border-color: var(--primary); }
+.board-trend-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.board-trend-heading strong { overflow-wrap: anywhere; }
+.board-trend-heading > :last-child { color: var(--text-main); font-weight: 750; flex-shrink: 0; }
+.board-trend-summary .board-trend-heading > :last-child { color: var(--primary); font-size: 1.25rem; }
+.board-trend-summary .board-trend-heading::after {
+    content: ""; width: 7px; height: 7px; border: solid var(--text-muted);
+    border-width: 2px 2px 0 0; transform: rotate(45deg); margin-right: 3px;
+}
+.board-trend-summary .board-trend-heading > :first-child { margin-right: auto; }
+.board-trend-bar { display: flex; gap: 2px; height: 8px; border-radius: 8px; overflow: hidden; }
+.board-trend-bar:empty { display: none; }
+.trend-onTime { background: var(--primary); }
+.trend-late { background: #e6a341; }
+.trend-missed { background: var(--danger); }
+.board-trend-detail { gap: 4px; padding: 12px; }

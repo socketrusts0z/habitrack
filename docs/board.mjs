@@ -273,11 +273,11 @@ async function setTaskHidden(id, hidden) {
 
 let refreshHiddenSheet;
 
-function openHiddenTasks() {
-    const open = dialog('Hidden tasks');
+function openBoardList(title, renderRow) {
+    const open = dialog(title);
     const search = make('input', '', 'search-bar');
     search.type = 'search';
-    search.placeholder = 'Search hidden tasks';
+    search.placeholder = 'Search ' + title.toLowerCase();
     search.setAttribute('aria-label', search.placeholder);
     const list = make('ul');
     list.id = 'board-hidden-list';
@@ -290,9 +290,8 @@ function openHiddenTasks() {
     el('board-fields').append(search, list, footer);
 
     const pageSize = 15;
-    const collator = new Intl.Collator(undefined, { numeric: true });
     let page = 0;
-    let tasks = [];
+    let items = [];
 
     function changePage(delta) {
         page += delta;
@@ -302,7 +301,7 @@ function openHiddenTasks() {
 
     function updateList() {
         const query = search.value.trim().toLocaleLowerCase();
-        const matches = tasks.filter(task => task.name.toLocaleLowerCase().includes(query));
+        const matches = items.filter(item => item.name.toLocaleLowerCase().includes(query));
         const pages = Math.ceil(matches.length / pageSize);
         page = Math.max(0, Math.min(page, pages - 1));
         const offset = page * pageSize;
@@ -312,19 +311,9 @@ function openHiddenTasks() {
         next.disabled = page + 1 >= pages;
         status.textContent = matches.length
             ? `${offset + 1}–${offset + visible.length} of ${matches.length}`
-            : 'No matching tasks';
+            : 'No matches';
         const scrollTop = list.scrollTop;
-        list.replaceChildren(...visible.map(task => {
-            const row = make('li', '', 'board-hidden-row');
-            const unhide = button('Unhide', async () => {
-                unhide.disabled = true;
-                await setTaskHidden(task.id, false);
-                unhide.disabled = false;
-            });
-            unhide.setAttribute('aria-label', 'Unhide ' + task.name);
-            row.append(make('span', task.name), unhide);
-            return row;
-        }));
+        list.replaceChildren(...visible.map(renderRow));
         list.scrollTop = scrollTop;
     }
 
@@ -333,22 +322,40 @@ function openHiddenTasks() {
         list.scrollTop = 0;
         updateList();
     };
-    const sheet = el('board-dialog');
-    sheet.addEventListener('close', () => {
-        refreshHiddenSheet = null;
-        tasks = [];
+    el('board-dialog').addEventListener('close', () => {
+        items = [];
         list.replaceChildren();
     }, { once: true });
+    open();
+    return rows => {
+        items = rows;
+        updateList();
+    };
+}
+
+function openHiddenTasks() {
+    const update = openBoardList('Hidden tasks', task => {
+        const row = make('li', '', 'board-hidden-row');
+        const unhide = button('Unhide', async () => {
+            unhide.disabled = true;
+            await setTaskHidden(task.id, false);
+            unhide.disabled = false;
+        });
+        unhide.setAttribute('aria-label', 'Unhide ' + task.name);
+        row.append(make('span', task.name), unhide);
+        return row;
+    });
+    const collator = new Intl.Collator(undefined, { numeric: true });
+    const sheet = el('board-dialog');
+    sheet.addEventListener('close', () => { refreshHiddenSheet = null; }, { once: true });
     refreshHiddenSheet = hidden => {
         if (!hidden.length) {
             sheet.close();
             el('board-settings').querySelector('button').focus();
             return;
         }
-        tasks = hidden.sort((a, b) => collator.compare(a.name, b.name));
-        updateList();
+        update(hidden.sort((a, b) => collator.compare(a.name, b.name)));
     };
-    open();
     render();
 }
 
@@ -521,32 +528,96 @@ function renderBoard(board, date, entries) {
     }
 }
 
+function trendCounts(name) {
+    return { name, onTime: 0, late: 0, missed: 0, unknown: 0 };
+}
+
+function trendBreakdown(row) {
+    const total = row.onTime + row.late + row.missed;
+    const parts = [];
+    if (total) parts.push(row.onTime + ' of ' + total + ' on time');
+    if (row.late) parts.push(row.late + ' late');
+    if (row.missed) parts.push(row.missed + ' missed');
+    if (row.unknown) parts.push(row.unknown + ' time unknown');
+    return parts.join(' · ');
+}
+
+function trendPercent(row) {
+    const total = row.onTime + row.late + row.missed;
+    return total ? Math.round(row.onTime / total * 100) + '%' : '—';
+}
+
+function openTrendDetails(group) {
+    const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+    const update = openBoardList(group.name, item => {
+        const row = make('li', '', 'board-trend-detail');
+        const date = dateFormat.format(item.latest);
+        const heading = make('div', '', 'board-trend-heading');
+        const single = item.onTime + item.late + item.missed + item.unknown === 1;
+        const details = single ? date + ' · ' + new Date(item.latest).toLocaleTimeString(
+            undefined, { hour: 'numeric', minute: '2-digit' }
+        ) : 'Latest ' + date + ' · ' + trendBreakdown(item);
+        let score = trendPercent(item);
+        if (single) {
+            if (item.onTime) score = 'On time';
+            if (item.late) score = 'Late';
+            if (item.missed) score = 'Missed';
+            if (item.unknown) score = 'Time unknown';
+        }
+        heading.append(make('strong', item.name), make('span', score));
+        row.append(heading, make('span', details, 'board-muted'));
+        return row;
+    });
+    update([...group.items.values()].sort((a, b) => b.latest - a.latest));
+}
+
+function trendSummary(group) {
+    const card = button('', () => openTrendDetails(group), 'board-trend-summary');
+    const heading = make('span', '', 'board-trend-heading');
+    heading.append(make('strong', group.name), make('strong', trendPercent(group)));
+    const bar = make('span', '', 'board-trend-bar');
+    bar.setAttribute('aria-hidden', 'true');
+    for (const key of ['onTime', 'late', 'missed']) {
+        if (!group[key]) continue;
+        const segment = make('span', '', 'trend-' + key);
+        segment.style.flex = String(group[key]);
+        bar.append(segment);
+    }
+    card.append(heading, bar, make('span', trendBreakdown(group), 'board-muted'));
+    return card;
+}
+
 function renderTrends(board, history) {
     const now = Date.now();
     const today = dayKey();
-    const counts = new Map();
+    const first = shiftDay(today, -29);
+    const recent = { ...board, items: board.items.filter(item => {
+        if (item.start > today || (item.until && item.until <= first)) return false;
+        return item.start >= first || item.rules.some(rule => rule.days.length);
+    }) };
+    const recentHistory = history.filter(log => log.date >= first && log.date <= today);
+    const groups = {
+        task: { ...trendCounts('Tasks'), items: new Map() },
+        habit: { ...trendCounts('Habits'), items: new Map() }
+    };
     for (let offset = 0; offset < 30; offset++) {
-        for (const entry of occurrences(board, shiftDay(today, -offset), history, [], { includeHiddenTasks: true })) {
+        const date = shiftDay(today, -offset);
+        for (const entry of occurrences(recent, date, recentHistory, [], { includeHiddenTasks: true })) {
             if (!hasDeadlinePassed(entry.cutoff, now)) continue;
-            const kind = entry.item.kind === 'task' ? 'Tasks' : 'Habits';
-            for (const [id, label] of [[kind, kind], [entry.item.id, entry.item.name]]) {
-                const row = counts.get(id) || { label, onTime:0, late:0, missed:0, unknown:0 };
-                row[resultFor(entry, now)]++;
-                counts.set(id, row);
+            const group = groups[entry.item.kind];
+            const id = entry.item.id;
+            if (!group.items.has(id)) {
+                group.items.set(id, { ...trendCounts(entry.item.name), latest: entry.cutoff });
             }
+            const result = resultFor(entry, now);
+            group[result]++;
+            group.items.get(id)[result]++;
         }
     }
     const panel = el('deadline-trends');
-    panel.replaceChildren();
-    if (!counts.size) panel.append(make('p','On-time stats appear after your first deadline.', 'board-muted'));
-    for (const [id, {label, onTime, late, missed, unknown}] of counts) {
-        const total = onTime + late + missed;
-        const percentage = total ? ' · ' + Math.round(onTime / total * 100) + '%' : '';
-        const row = make('p','', id === 'Tasks' || id === 'Habits' ? '' : 'board-muted');
-        row.append(make('strong', label), ' · ' + onTime + ' of ' + total + ' on time' + percentage +
-            ' · ' + late + ' late · ' + missed + ' missed' + (unknown ? ' · ' + unknown + ' time unknown' : ''));
-        panel.append(row);
-    }
+    const active = Object.values(groups).filter(group => group.items.size);
+    panel.replaceChildren(...active.map(trendSummary));
+    if (!active.length) panel.append(make('p', 'On-time stats appear after your first deadline.', 'board-muted'));
 }
 
 async function render() {
