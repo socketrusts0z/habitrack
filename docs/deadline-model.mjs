@@ -66,7 +66,7 @@ export function reminderGroups(board, history, hidden, today, privateMode, now) 
             const scheduled = entries[0].deadline - (board.lead ?? 30) * 60000;
             const snooze = board.snoozes?.[date]?.[time];
             const dueAt = snooze ?? scheduled;
-            if (dueAt >= entries[0].deadline || dueAt < now - 60000) continue;
+            if (dueAt > entries[0].deadline || dueAt < now - 60000) continue;
             // Send clock time in the device's zone, keeping the deadline date separate for midnight offsets.
             const reminder = new Date(dueAt);
             const minute = [reminder.getHours(), reminder.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');

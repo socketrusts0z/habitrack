@@ -42,6 +42,10 @@ test('grouping excludes completed items, redacts names, and carries midnight rem
     const p = reminderGroups(board,[],[],date,true,atTime(date,'08:00')).find(group=>group.time==='09:30');
     assert.equal(p.count,2);
     assert.deepEqual(p.names,[]);
+    board.lead = 0;
+    const exact = reminderGroups(board,history,[],date,false,atTime(date,'08:00'))[0];
+    assert.equal(exact.time, exact.deadline);
+    board.lead = 30;
     board.items[2].rules[0].time = '00:10';
     const midnight = reminderGroups(board,[],[], '2026-12-31',false,atTime('2026-12-31','23:30')).find(group=>group.deadline==='00:10');
     assert.equal(midnight.date,'2026-12-31');
