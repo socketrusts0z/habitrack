@@ -40,7 +40,7 @@ function button(text, action, className = 'board-secondary') {
     return control;
 }
 
-function input(label, type, value = '') {
+function input(label, type, value = '', container = el('board-fields')) {
     const wrapper = make('label', label);
     const field = make('input');
     field.type = type;
@@ -48,7 +48,7 @@ function input(label, type, value = '') {
     field.required = true;
     field.className = 'search-bar';
     wrapper.append(field);
-    el('board-fields').append(wrapper);
+    container.append(wrapper);
     return field;
 }
 
@@ -68,8 +68,9 @@ function dialog(title, saveLabel) {
     el('board-dialog-save').hidden = !saveLabel;
     const form = el('board-form');
     form.onsubmit = event => event.preventDefault();
-    el('board-dialog').showModal();
     return save => {
+        el('board-dialog').showModal();
+        if (!save) return;
         form.onsubmit = async event => {
             event.preventDefault();
             const submit = el('board-dialog-save');
@@ -108,20 +109,25 @@ async function plan(kind, entry) {
         el('board-fields').append(label);
     }
     const today = dayKey();
-    const date = future ? null : input(kind === 'task' ? 'Date or first day' : 'Start date', 'date', editDate() < today ? today : editDate());
+    const timing = make('div', '', 'board-timing');
+    el('board-fields').append(timing);
+    const date = future ? null : input(kind === 'task' ? 'Date or first day' : 'Start date', 'date',
+        editDate() < today ? today : editDate(), timing);
     if (date) date.min = today;
-    const time = input('Complete by', 'time', entry?.rule.time || '09:00');
+    const time = input('Complete by', 'time', entry?.rule.time || '09:00', timing);
     const weekdays = make('fieldset');
     weekdays.id = 'board-weekdays';
     weekdays.append(make('legend', kind === 'task' ? 'Repeat on (optional)' : 'Repeat on'));
     const dayOptions = [1,2,3,4,5,6,0].map(day => {
         const name = new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2026, 0, 4 + day));
         const option = checkbox(name, (entry?.rule.days || (kind === 'habit' ? daysOfWeek : [])).includes(day));
+        option.wrapper.replaceChildren(option.field, make('span', name));
         weekdays.append(option.wrapper);
         return { day, ...option };
     });
     el('board-fields').append(weekdays);
     const reminder = checkbox('Include in deadline reminder', entry?.rule.reminder ?? false);
+    reminder.wrapper.classList.add('board-reminder-choice');
     el('board-fields').append(reminder.wrapper);
     commit(async () => {
         const days = dayOptions.filter(option => option.field.checked).map(option => option.day);
@@ -222,7 +228,7 @@ async function archive(entry, date, convert = false) {
 }
 
 function itemMenu(entry, date, all) {
-    dialog(entry.item.name);
+    const open = dialog(entry.item.name);
     const fields = el('board-fields');
     const action = (label, run) => fields.append(button(label, () => {
         el('board-dialog').close();
@@ -231,6 +237,7 @@ function itemMenu(entry, date, all) {
     if (entry.done) action('Edit completion time', () => editCompletion(entry, date));
     if (date < dayKey()) {
         if (!entry.done) action('Log completion time', () => editCompletion(entry, date));
+        open();
         return;
     }
     if (!entry.done) {
@@ -243,6 +250,7 @@ function itemMenu(entry, date, all) {
     if (entry.rule.days.length) action('Change future deadlines', () => plan(entry.item.kind, entry));
     if (entry.item.kind === 'task') action('Make task a habit', () => archive(entry, date, true));
     if (!entry.item.until) action(entry.item.kind === 'task' ? 'Archive task' : 'Stop scheduling deadline', () => archive(entry, date));
+    open();
 }
 
 function dragHandle(handle, row, entry, date) {
@@ -285,19 +293,29 @@ function renderRow(entry, date, entries) {
     const row = make('div', '', 'board-row');
     row.dataset.boardDrop = entry.time;
     row.dataset.id = entry.item.id;
+    row.dataset.kind = entry.item.kind;
+    row.dataset.done = entry.done;
     const {wrapper, field} = checkbox('', entry.done);
     wrapper.classList.remove('board-choice');
     field.disabled = date > dayKey();
     field.onchange = () => check(entry, date, field.checked);
-    const title = make('span', entry.item.name);
+    const copy = make('span', '', 'board-card-copy');
+    copy.append(make('span', entry.item.name, 'board-card-name'));
     const labels = {onTime:'On time', late:'Late', missed:'Missed cutoff', unknown:'Time unknown', pending:''};
-    const result = labels[resultFor(entry, Date.now())];
-    const meta = [entry.item.kind === 'task' ? 'Task' : 'Habit', result, entry.manual ? 'Time edited' : ''].filter(Boolean);
-    title.append(make('small', meta.join(' · '), 'board-muted'));
-    wrapper.append(title);
+    const status = resultFor(entry, Date.now());
+    const details = make('small', '', 'board-card-details');
+    details.append(make('span', entry.item.kind === 'task' ? 'Task' : 'Habit', 'board-kind'));
+    if (labels[status]) {
+        const badge = make('span', labels[status], 'board-status');
+        badge.dataset.status = status;
+        details.append(badge);
+    }
+    if (entry.manual) details.append(make('span', 'Time edited', 'board-muted'));
+    copy.append(details);
+    wrapper.append(copy);
     row.append(wrapper);
     if (!entry.done && date >= dayKey()) {
-        const grip = button('⋮⋮', () => {}, 'board-handle');
+        const grip = button('', () => {}, 'board-handle');
         grip.title = 'Drag to move or reorder';
         grip.setAttribute('aria-hidden', 'true');
         grip.tabIndex = -1;
@@ -320,14 +338,27 @@ function snooze(date, time) {
 function renderBoard(board, date, entries) {
     const target = el('board-columns');
     target.replaceChildren();
-    const sections = [['Morning','05:00',board.morningEnd], ['Afternoon',board.morningEnd,'17:00'],
-        ['Evening','17:00','21:00'], ['Night','21:00','05:00']];
-    for (const [name, from, until] of sections) {
-        const section = make('section', '', 'board-section');
-        section.append(make('h3', name));
+    if (!entries.length) {
+        target.append(make('p', 'Add a task or a habit deadline to start planning this day.', 'board-empty'));
+        return;
+    }
+    const sections = [
+        ['Morning', '05:00', board.morningEnd, 'morning'],
+        ['Afternoon', board.morningEnd, '17:00', 'afternoon'],
+        ['Evening', '17:00', '21:00', 'evening'],
+        ['Night', '21:00', '05:00', 'night']
+    ];
+    for (const [name, from, until, period] of sections) {
         const group = entries.filter(entry => from < until ?
             entry.time >= from && entry.time < until : entry.time >= from || entry.time < until);
-        if (!group.length) section.append(make('div', 'No deadlines', 'board-muted'));
+        if (!group.length) continue;
+        const section = make('section', '', 'board-section');
+        section.dataset.period = period;
+        const heading = make('div', '', 'board-period-heading');
+        heading.append(make('h3', name), make('span',
+            group.every(item => item.done) ? 'All done' : group.filter(item => !item.done).length + ' left',
+            'board-period-count'));
+        section.append(heading);
         for (const time of new Set(group.map(entry => entry.time))) {
             const items = group.filter(entry => entry.time === time);
             const deadline = make('div', '', 'board-group');
