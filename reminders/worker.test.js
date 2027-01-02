@@ -138,3 +138,21 @@ test('device authorization, real push encryption, duplicate claims and expired s
     assert.equal(await request('DELETE'), 200);
     assert.equal(await request('POST'), 401);
 });
+
+test('sends one combined deadline alert for its local minute and honors privacy and quiet hours', () => {
+    const prefs = preferences();
+    prefs.habits = [];
+    prefs.board = [{date:'2026-01-05',forDate:'2026-01-05',time:'08:00',deadline:'08:30',count:4,names:['Walk','Read','Call']}];
+    assert.ok(validate(prefs));
+    const [message] = due(prefs, monday);
+    assert.equal(message.title, '8:30 a.m. deadline');
+    assert.match(message.body, /Walk, Read, Call and 1 more/);
+    assert.equal(message.target, 'board:2026-01-05:08:30');
+    prefs.private = true;
+    assert.equal(due(prefs, monday)[0].title, 'HabiTrack');
+    assert.doesNotMatch(due(prefs, monday)[0].body, /Walk|Read|Call/);
+    prefs.quiet = ['07:30','09:00'];
+    assert.deepEqual(due(prefs, monday), []);
+    prefs.board[0].time = '99:10';
+    assert.equal(validate(prefs), false);
+});

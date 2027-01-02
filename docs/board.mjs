@@ -1,0 +1,441 @@
+import {
+    atTime, dayKey, daysOfWeek, moveDeadline, occurrences, reminderGroups, resultFor, shiftDay, timeLabel
+} from './deadline-model.mjs?v=43';
+
+const key = 'deadline_board';
+const defaultBoard = () => ({ items: [], days: {}, snoozes: {}, lead: 30, morningEnd: '12:00' });
+const editDate = () => el('date').value || dayKey();
+const readBoard = async () => {
+    const value = await getData(key);
+    return Array.isArray(value?.items) ? value : defaultBoard();
+};
+let mutations = Promise.resolve();
+let renderVersion = 0;
+function mutate(change) {
+    const operation = mutations.then(async () => {
+        const state = await readBoard();
+        await change(state);
+        await setData(key, state);
+    });
+    mutations = operation.catch(() => showToast('Could not update the deadline board'));
+    return mutations;
+}
+
+function editOccurrence(state, date, id, updates) {
+    const edits = state.days[date] ??= {};
+    edits[id] = { ...edits[id], ...updates };
+}
+
+function make(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+}
+
+function button(text, action, className = 'board-secondary') {
+    const control = make('button', text, className);
+    control.type = 'button';
+    control.onclick = action;
+    return control;
+}
+
+function input(label, type, value = '') {
+    const wrapper = make('label', label);
+    const field = make('input');
+    field.type = type;
+    field.value = value;
+    field.required = true;
+    field.className = 'search-bar';
+    wrapper.append(field);
+    el('board-fields').append(wrapper);
+    return field;
+}
+
+function checkbox(label, checked) {
+    const wrapper = make('label', '', 'board-choice');
+    const field = make('input');
+    field.type = 'checkbox';
+    field.checked = checked;
+    wrapper.append(field, label);
+    return { wrapper, field };
+}
+
+function dialog(title, saveLabel) {
+    el('board-dialog-title').textContent = title;
+    el('board-fields').replaceChildren();
+    el('board-dialog-save').textContent = saveLabel || '';
+    el('board-dialog-save').hidden = !saveLabel;
+    const form = el('board-form');
+    form.onsubmit = event => event.preventDefault();
+    el('board-dialog').showModal();
+    return save => {
+        form.onsubmit = async event => {
+            event.preventDefault();
+            const submit = el('board-dialog-save');
+            submit.disabled = true;
+            try { if (await save() !== false) el('board-dialog').close(); }
+            finally { submit.disabled = false; }
+        };
+    };
+}
+
+async function plan(kind, entry) {
+    const state = await readBoard();
+    const {habits, hidden} = await getHabitLists();
+    const available = habits.filter(name => !hidden.includes(name) &&
+        !state.items.some(item => item.kind === 'habit' && item.name === name && !item.until));
+    if (!entry && kind === 'habit' && !available.length) {
+        showToast('Create or unhide a habit first, or move an existing deadline');
+        return;
+    }
+    const future = Boolean(entry);
+    const commit = dialog(future ? 'Change future deadlines' : kind === 'habit' ? 'Add habit deadline' : 'Add task', 'Save');
+    let title;
+    if (future) {
+        el('board-fields').append(make('p', entry.item.name));
+        el('board-fields').append(make('p', 'Applies from tomorrow. Today and past deadlines stay as recorded.', 'board-muted'));
+    } else if (kind === 'task') {
+        title = input('Task name', 'text');
+        title.maxLength = 100;
+    } else {
+        const label = make('label', 'Habit');
+        title = make('select');
+        title.setAttribute('aria-label', 'Habit');
+        title.className = 'search-bar';
+        available.forEach(name => title.append(new Option(name, name)));
+        label.append(title);
+        el('board-fields').append(label);
+    }
+    const today = dayKey();
+    const date = future ? null : input(kind === 'task' ? 'Date or first day' : 'Start date', 'date', editDate() < today ? today : editDate());
+    if (date) date.min = today;
+    const time = input('Complete by', 'time', entry?.rule.time || '09:00');
+    const weekdays = make('fieldset');
+    weekdays.id = 'board-weekdays';
+    weekdays.append(make('legend', kind === 'task' ? 'Repeat on (optional)' : 'Repeat on'));
+    const dayOptions = [1,2,3,4,5,6,0].map(day => {
+        const name = new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2026, 0, 4 + day));
+        const option = checkbox(name, (entry?.rule.days || (kind === 'habit' ? daysOfWeek : [])).includes(day));
+        weekdays.append(option.wrapper);
+        return { day, ...option };
+    });
+    el('board-fields').append(weekdays);
+    const reminder = checkbox('Include in deadline reminder', entry?.rule.reminder ?? false);
+    el('board-fields').append(reminder.wrapper);
+    commit(async () => {
+        const days = dayOptions.filter(option => option.field.checked).map(option => option.day);
+        if ((kind === 'habit' || future) && !days.length) { showToast('Choose at least one weekday'); return false; }
+        const name = entry?.item.name || title.value.trim();
+        if (!name) { showToast('Enter a name'); return false; }
+        const from = future ? shiftDay(dayKey(), 1) : date.value;
+        await mutate(board => {
+            const rule = { from, time: time.value, days, reminder: reminder.field.checked };
+            if (future) {
+                const item = board.items.find(item => item.id === entry.item.id);
+                if (item) item.rules = [...item.rules.filter(rule => rule.from < from), rule];
+            } else {
+                if (kind === 'habit' && board.items.some(item => item.kind === kind && item.name === name && !item.until)) return;
+                board.items.push({ id: crypto.randomUUID(), name, kind, start: from, rules: [rule] });
+            }
+        });
+        if (!future && kind === 'task') el('splash-screen').classList.add('hidden');
+        if (!future && editDate() !== from) selectDashboardDate(from);
+    });
+}
+
+async function move(entry, date, time, beforeId) {
+    if (entry.done || date < dayKey()) return;
+    await mutate(async board => {
+        const history = await getData('habit_history');
+        const current = occurrences(board, date, history).find(item => item.item.id === entry.item.id);
+        if (!current || current.done) return;
+        const siblings = occurrences(board, date, history).filter(item => item.time === time && item.item.id !== entry.item.id);
+        const before = siblings.findIndex(item => item.item.id === beforeId);
+        siblings.splice(before < 0 ? siblings.length : before, 0, current);
+        if (time !== current.time) editOccurrence(board, date, current.item.id, moveDeadline(current, date, time, Date.now()));
+        siblings.forEach((item, order) => editOccurrence(board, date, item.item.id, { order }));
+    });
+}
+
+function moveDialog(entry, date, entries) {
+    const commit = dialog('Move to a deadline', 'Move');
+    const picker = input('Complete by', 'time', entry.time);
+    const times = [...new Set(entries.map(item => item.time))];
+    const choices = make('div', '', 'board-heading');
+    for (const time of times) choices.append(button(timeLabel(time), () => { picker.value = time; }));
+    el('board-fields').append(choices);
+    commit(() => move(entry, date, picker.value));
+}
+
+async function check(entry, date, done, manualTime) {
+    const now = Date.now();
+    const timestamp = done ? (manualTime ?? (date === dayKey() ? now : null)) : null;
+    const log = {
+        performed: Number(done), completed_at: timestamp,
+        logged_at: done ? (manualTime !== undefined ? entry.loggedAt ?? now : now) : null,
+        manual_completion: manualTime !== undefined
+    };
+    const deadline = { deadline: entry.deadline, cutoff: entry.cutoff };
+    if (entry.item.kind === 'task') {
+        await mutate(board => editOccurrence(board, date, entry.item.id, { ...deadline, ...log }));
+    } else {
+        await mutate(board => editOccurrence(board, date, entry.item.id, deadline));
+        await writeHabitCompletion(entry.item.name, date, done, log);
+        await Promise.all([updateWeeklyInsights(), renderHabitGraph(entry.item.name)]);
+    }
+}
+
+function editCompletion(entry, date) {
+    const commit = dialog('Edit completion time', 'Save time');
+    const actual = Number.isFinite(entry.completedAt) ? new Date(entry.completedAt) : null;
+    const value = actual ? [actual.getHours(), actual.getMinutes()].map(n => String(n).padStart(2, '0')).join(':') : entry.time;
+    const picker = input('Completed at', 'time', value);
+    commit(async () => {
+        const time = atTime(date, picker.value);
+        if (time > Date.now()) { showToast('Choose a time that has already passed'); return false; }
+        await check(entry, date, true, time);
+    });
+}
+
+async function archive(entry, date, convert = false) {
+    const today = dayKey();
+    if (convert) {
+        const {habits} = await getHabitLists();
+        if (habits.includes(entry.item.name)) { showToast('A habit with this name already exists'); return; }
+        await setData('habits_list', [...habits, entry.item.name]);
+    }
+    await mutate(board => {
+        const item = board.items.find(item => item.id === entry.item.id);
+        if (!item) return;
+        const from = convert ? shiftDay(today, 1) : date === today && (entry.done || Date.now() > entry.cutoff) ? shiftDay(today, 1) : date;
+        item.until = from;
+        if (convert) board.items.push({
+            id: crypto.randomUUID(), kind: 'habit', name: item.name, start: from,
+            rules: [{...entry.rule, from, days: entry.rule.days.length ? entry.rule.days : daysOfWeek}]
+        });
+    });
+    if (convert) {
+        await Promise.all([renderHabitTrackers(), updateWeeklyInsights()]);
+        showToast('Habit starts tomorrow. Task history kept.');
+    }
+}
+
+function itemMenu(entry, date, all) {
+    dialog(entry.item.name);
+    const fields = el('board-fields');
+    const action = (label, run) => fields.append(button(label, () => {
+        el('board-dialog').close();
+        return run();
+    }));
+    if (entry.done) action('Edit completion time', () => editCompletion(entry, date));
+    if (date < dayKey()) {
+        if (!entry.done) action('Log completion time', () => editCompletion(entry, date));
+        return;
+    }
+    if (!entry.done) {
+        action('Move to…', () => moveDialog(entry, date, all));
+        const group = all.filter(item => item.time === entry.time);
+        const index = group.indexOf(entry);
+        if (index > 0) action('Move up in this deadline', () => move(entry, date, entry.time, group[index - 1].item.id));
+        if (index < group.length - 1) action('Move down in this deadline', () => move(entry, date, entry.time, group[index + 2]?.item.id));
+    }
+    if (entry.rule.days.length) action('Change future deadlines', () => plan(entry.item.kind, entry));
+    if (entry.item.kind === 'task') action('Make task a habit', () => archive(entry, date, true));
+    if (!entry.item.until) action(entry.item.kind === 'task' ? 'Archive task' : 'Stop scheduling deadline', () => archive(entry, date));
+}
+
+function dragHandle(handle, row, entry, date) {
+    let target;
+    let pointer;
+    let start;
+    function highlight(next) {
+        if (next === target) return;
+        target?.classList.remove('board-drop-target');
+        target = next;
+        target?.classList.add('board-drop-target');
+    }
+    handle.onpointerdown = event => {
+        if (event.button !== 0) return;
+        pointer = event.pointerId;
+        start = {x:event.clientX, y:event.clientY};
+        handle.setPointerCapture(pointer);
+    };
+    handle.onpointermove = event => {
+        if (pointer !== event.pointerId) return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8) return;
+        row.classList.add('board-dragging');
+        const next = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-board-drop]');
+        highlight(next?.dataset.id !== entry.item.id ? next : null);
+        if (event.clientY < 72) window.scrollBy(0, -18);
+        else if (event.clientY > window.innerHeight - 112) window.scrollBy(0, 18);
+    };
+    function finish(event) {
+        if (event.pointerId !== pointer) return;
+        const drop = target;
+        pointer = undefined;
+        highlight(null);
+        row.classList.remove('board-dragging');
+        if (event.type === 'pointerup' && drop) move(entry, date, drop.dataset.boardDrop, drop.dataset.id);
+    }
+    handle.onpointerup = handle.onpointercancel = finish;
+}
+
+function renderRow(entry, date, entries) {
+    const row = make('div', '', 'board-row');
+    row.dataset.boardDrop = entry.time;
+    row.dataset.id = entry.item.id;
+    const {wrapper, field} = checkbox('', entry.done);
+    wrapper.classList.remove('board-choice');
+    field.disabled = date > dayKey();
+    field.onchange = () => check(entry, date, field.checked);
+    const title = make('span', entry.item.name);
+    const labels = {onTime:'On time', late:'Late', missed:'Missed cutoff', unknown:'Time unknown', pending:''};
+    const result = labels[resultFor(entry, Date.now())];
+    const meta = [entry.item.kind === 'task' ? 'Task' : 'Habit', result, entry.manual ? 'Time edited' : ''].filter(Boolean);
+    title.append(make('small', meta.join(' · '), 'board-muted'));
+    wrapper.append(title);
+    row.append(wrapper);
+    if (!entry.done && date >= dayKey()) {
+        const grip = button('⋮⋮', () => {}, 'board-handle');
+        grip.title = 'Drag to move or reorder';
+        grip.setAttribute('aria-hidden', 'true');
+        grip.tabIndex = -1;
+        dragHandle(grip, row, entry, date);
+        row.append(grip);
+    }
+    const menu = button('⋯', () => itemMenu(entry, date, entries));
+    menu.setAttribute('aria-label', 'Options for ' + entry.item.name);
+    row.append(menu);
+    return row;
+}
+
+function snooze(date, time) {
+    const until = Math.ceil((Date.now() + 10 * 60000) / 60000) * 60000;
+    if (until >= atTime(date, time)) { showToast('The deadline is less than 10 minutes away'); return; }
+    mutate(board => { (board.snoozes[date] ??= {})[time] = until; });
+    showToast('Reminder snoozed for 10 minutes');
+}
+
+function renderBoard(board, date, entries) {
+    const target = el('board-columns');
+    target.replaceChildren();
+    const sections = [['Morning','05:00',board.morningEnd], ['Afternoon',board.morningEnd,'17:00'],
+        ['Evening','17:00','21:00'], ['Night','21:00','05:00']];
+    for (const [name, from, until] of sections) {
+        const section = make('section', '', 'board-section');
+        section.append(make('h3', name));
+        const group = entries.filter(entry => from < until ?
+            entry.time >= from && entry.time < until : entry.time >= from || entry.time < until);
+        if (!group.length) section.append(make('div', 'No deadlines', 'board-muted'));
+        for (const time of new Set(group.map(entry => entry.time))) {
+            const items = group.filter(entry => entry.time === time);
+            const deadline = make('div', '', 'board-group');
+            deadline.dataset.boardDrop = time;
+            deadline.id = 'board-slot-' + time;
+            deadline.tabIndex = -1;
+            const header = make('div', '', 'board-group-heading');
+            header.append(make('h4', 'By ' + timeLabel(time)));
+            const now = Date.now();
+            const remindAt = board.snoozes[date]?.[time] ?? items[0].deadline - board.lead * 60000;
+            if (date === dayKey() && now >= remindAt &&
+                items.some(entry => entry.rule.reminder && !entry.done && entry.deadline > now + 11 * 60000)) {
+                header.append(button('Snooze 10 min', () => snooze(date, time)));
+            }
+            deadline.append(header, ...items.map(entry => renderRow(entry, date, entries)));
+            section.append(deadline);
+        }
+        target.append(section);
+    }
+}
+
+function renderTrends(board, history) {
+    const now = Date.now();
+    const today = dayKey();
+    const counts = new Map();
+    for (let offset = 0; offset < 30; offset++) {
+        for (const entry of occurrences(board, shiftDay(today, -offset), history)) {
+            if (entry.cutoff >= now) continue;
+            const kind = entry.item.kind === 'task' ? 'Tasks' : 'Habits';
+            for (const [id, label] of [[kind, kind], [entry.item.id, entry.item.name]]) {
+                const row = counts.get(id) || { label, onTime:0, late:0, missed:0, unknown:0 };
+                row[resultFor(entry, now)]++;
+                counts.set(id, row);
+            }
+        }
+    }
+    const panel = el('deadline-trends');
+    panel.replaceChildren();
+    if (!counts.size) panel.append(make('p','On-time stats appear after your first deadline.', 'board-muted'));
+    for (const [id, {label, onTime, late, missed, unknown}] of counts) {
+        const total = onTime + late + missed;
+        const percentage = total ? ' · ' + Math.round(onTime / total * 100) + '%' : '';
+        const row = make('p','', id === 'Tasks' || id === 'Habits' ? '' : 'board-muted');
+        row.append(make('strong', label), ' · ' + onTime + ' of ' + total + ' on time' + percentage +
+            ' · ' + late + ' late · ' + missed + ' missed' + (unknown ? ' · ' + unknown + ' time unknown' : ''));
+        panel.append(row);
+    }
+}
+
+async function render() {
+    const version = ++renderVersion;
+    const [board, history, hidden] = await Promise.all([readBoard(), getData('habit_history'), getData('hidden_habits')]);
+    if (version !== renderVersion || !el('board-columns')) return;
+    const date = editDate();
+    renderBoard(board, date, occurrences(board, date, history, hidden));
+    renderTrends(board, history);
+}
+
+async function start() {
+    el('board-add-task').onclick = () => plan('task');
+    el('splash-task').onclick = () => plan('task');
+    el('board-add-habit').onclick = () => plan('habit');
+    el('board-close').onclick = () => el('board-dialog').close();
+    el('date').addEventListener('change', render);
+    const state = await readBoard();
+    el('board-lead').value = state.lead;
+    el('board-morning-end').value = state.morningEnd;
+    el('board-settings').onsubmit = event => {
+        event.preventDefault();
+        mutate(board => {
+            board.lead = el('board-lead').valueAsNumber;
+            board.morningEnd = el('board-morning-end').value;
+        });
+        showToast('Board settings saved');
+    };
+    window.addEventListener('storage', event => {
+        if (event.key === key || event.key === 'habit_history') render();
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+    setInterval(() => { if (!document.hidden && !el('board-dialog').open && !el('deadline-board').contains(document.activeElement)) render(); }, 60000);
+    await render();
+}
+
+window.deadlineBoard = {
+    start,
+    changed: changed => { if ([key,'habit_history','hidden_habits','habits_list'].includes(changed)) render(); },
+    removeHabit: name => mutate(async board => {
+        const history = await getData('habit_history');
+        const items = board.items.filter(item => item.kind === 'habit' && item.name === name);
+        for (const item of items) {
+            if (!item.until) item.until = item.start < dayKey() ? dayKey() : item.start;
+            for (const entry of history) {
+                if (entry.habit_name === name && entry.performed && entry.date >= item.start && entry.date < item.until) {
+                    editOccurrence(board, entry.date, item.id, {
+                        performed: 1, completed_at: entry.completed_at, logged_at: entry.logged_at,
+                        manual_completion: entry.manual_completion
+                    });
+                }
+            }
+        }
+    }),
+    snapshot: async (history, hidden, date, privateMode) =>
+        reminderGroups(await readBoard(), history, hidden, date, privateMode, Date.now()),
+    openGroup: async (date, time) => {
+        selectDashboardDate(date);
+        await render();
+        const group = el('board-slot-' + time) || el('deadline-board');
+        group.scrollIntoView({block:'center'});
+        group.focus({preventScroll:true});
+    }
+};

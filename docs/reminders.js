@@ -151,7 +151,8 @@
         }));
         const grams = protein.find(item => item.date === date)?.protein_grams || 0;
         const remaining = prefs.smart.protein ? Math.max(0, Math.ceil(proteinGoal - grams)) : 0;
-        return { habits: progress, date, zone: zone(), smart: prefs.smart, quiet: prefs.quiet, private: prefs.private, remaining };
+        const board = await window.deadlineBoard?.snapshot(history, hidden, date, prefs.private) || [];
+        return { habits: progress, date, zone: zone(), smart: prefs.smart, quiet: prefs.quiet, private: prefs.private, remaining, board };
     }
 
     async function api(connection, path, method, body, code) {
@@ -266,6 +267,10 @@
 
     async function openTarget(target) {
         document.querySelector('[data-tab="today"]').click();
+        if (target.startsWith('board:') && window.deadlineBoard) {
+            const [, date, hour, minute] = target.split(':');
+            return window.deadlineBoard.openGroup(date, hour + ':' + minute);
+        }
         selectDashboardDate(getLocalDateString());
         let node = document.querySelector('.day-hero');
         if (target === 'protein') node = document.querySelector('.protein-card');
@@ -309,6 +314,7 @@
                 scheduleSync();
             }
             if (event.key === settingsKey) updateWeeklyInsights();
+            if (event.key === 'deadline_board' || event.key === 'habit_history') scheduleSync();
         });
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') scheduleSync();
@@ -324,7 +330,7 @@
         setInterval(refreshClock, 60000);
     }
     function changed(key) {
-        if (['habits_list','hidden_habits','habit_history','protein_intake','protein_goal'].includes(key)) scheduleSync();
+        if (['habits_list','hidden_habits','habit_history','protein_intake','protein_goal','deadline_board'].includes(key)) scheduleSync();
     }
     window.habitReminders = { start, changed, enabled, remove, disconnect };
 })();

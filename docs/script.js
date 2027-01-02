@@ -22,6 +22,7 @@ const setData = (key, val) => new Promise((res) => {
     if (isExtensionStorage) return chrome.storage.local.set({ [key]: val }, res);
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
     window.habitReminders?.changed(key);
+    window.deadlineBoard?.changed(key);
     res();
 });
 
@@ -144,6 +145,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     setupWeekPickerTapSupport();
     await setupMobileTabs();
     setupGridHaptics();
+    await window.deadlineBoard?.start();
     window.habitReminders?.start();
     observeChartWidth('protein-trend-svg', renderProteinTrendChart);
 });
@@ -768,6 +770,7 @@ function setupEventListeners() {
         const exit = playEffect(card, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.8)' }], 170);
         await exit?.finished.catch(() => {});
         window.habitReminders?.remove(name);
+        await window.deadlineBoard?.removeHabit(name);
         delete icons[name];
         await setData('habits_list', habits.filter(habit => habit !== name));
         await Promise.all([
@@ -1343,19 +1346,32 @@ function getHabitStreaks(history, name, today = new Date()) {
     return { streak, pb };
 }
 
-async function toggleHabitForDate(habitName, date, nextDone, shortDate) {
-    const h = await getData('habit_history');
-    const idx = h.findIndex((entry) => entry.habit_name === habitName && entry.date === date);
-    const wasDone = Boolean(h[idx]?.performed);
-    if (idx > -1) h[idx].performed = nextDone ? 1 : 0;
-    else h.push({ date, habit_name: habitName, performed: nextDone ? 1 : 0 });
-    await setData('habit_history', h);
+async function writeHabitCompletion(habitName, date, done, details) {
+    const history = await getData('habit_history');
+    const entry = history.find(item => item.habit_name === habitName && item.date === date);
+    const previous = entry ? { ...entry } : null;
+    const now = Date.now();
+    const log = details ?? {
+        completed_at: done ? entry?.performed ? entry.completed_at ?? null : date === getLocalDateString() ? now : null : null,
+        logged_at: done ? entry?.performed ? entry.logged_at ?? now : now : null,
+        manual_completion: Boolean(done && entry?.performed && entry.manual_completion)
+    };
+    const updated = { ...log, habit_name: habitName, date, performed: Number(done) };
+    if (entry) Object.assign(entry, updated);
+    else if (done) history.push(updated);
+    await setData('habit_history', history);
+    return previous;
+}
+
+async function toggleHabitForDate(habitName, date, nextDone, shortDate, restore) {
+    const previous = await writeHabitCompletion(habitName, date, nextDone, restore);
+    const wasDone = Boolean(previous?.performed);
     await renderHabitTrackers();
     const allDone = await updateWeeklyInsights(nextDone && !wasDone ? {habitName, date} : null);
     const message = allDone ? '✓ All habits done!' : `${habitName} • ${nextDone ? 'Done' : 'Pending'} (${shortDate})`;
     showToast(message, async () => {
         const { habits } = await getHabitLists();
-        if (habits.includes(habitName)) await toggleHabitForDate(habitName, date, wasDone, shortDate);
+        if (habits.includes(habitName)) await toggleHabitForDate(habitName, date, wasDone, shortDate, previous);
     });
 }
 
@@ -1490,7 +1506,8 @@ async function renderHabitTrackers() {
     const hiddenSet = new Set(hidden);
     const visibleHabits = habits.filter(h => !hiddenSet.has(h));
     const nav = el('habit-navigation'), cont = el('habit-grid-container'), hiddenWrap = el('hidden-habits');
-    el('splash-screen').classList.toggle('hidden', habits.length > 0);
+    const board = await getData('deadline_board');
+    el('splash-screen').classList.toggle('hidden', habits.length > 0 || Boolean(board?.items?.length));
     const visibleGridIds = new Set(visibleHabits.map(name => `habit-${name}`));
     Array.from(cont.children).forEach(grid => {
         if (!visibleGridIds.has(grid.id)) grid.remove();
@@ -1552,12 +1569,10 @@ async function renderHabitGraph(name) {
         const done = hist.find(x => x.habit_name === name && x.date === s)?.performed;
         const day = document.createElement('div');
         day.onclick = async () => {
-            const h = await getData('habit_history');
-            const entry = h.find(item => item.habit_name === name && item.date === s);
-            const performed = entry?.performed ? 0 : 1;
-            if (entry) entry.performed = performed;
-            else h.push({ date: s, habit_name: name, performed });
-            await setData('habit_history', h);
+            const latest = await getData('habit_history');
+            const entry = latest.find(item => item.habit_name === name && item.date === s);
+            const performed = !entry?.performed;
+            await writeHabitCompletion(name, s, performed);
             renderHabitGraph(name);
             const allDone = await updateWeeklyInsights(performed ? {habitName: name, date: s} : null);
             showToast(allDone ? '✓ All habits done!' : `${name} • ${s}`);

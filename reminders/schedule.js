@@ -1,5 +1,6 @@
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
 const validTime = value => typeof value === 'string' && clock.test(value);
+const dateKey = /^\d{4}-\d{2}-\d{2}$/;
 const smartTypes = ['morning', 'streak', 'protein', 'evening'];
 
 export function localTime(date, zone) {
@@ -18,6 +19,12 @@ export function validate(p) {
     if (p.quiet && (!Array.isArray(p.quiet) || p.quiet.length !== 2 ||
         !p.quiet.every(validTime) || p.quiet[0] === p.quiet[1])) return false;
     if (Object.entries(p.smart).some(([key, time]) => !smartTypes.includes(key) || !validTime(time))) return false;
+    if (p.board !== undefined && (!Array.isArray(p.board) || !p.board.every(group =>
+        group && dateKey.test(group.date) && dateKey.test(group.forDate) &&
+        validTime(group.time) && validTime(group.deadline) &&
+        Number.isSafeInteger(group.count) && group.count > 0 &&
+        Array.isArray(group.names) && group.names.length <= Math.min(group.count, 3) &&
+        group.names.every(name => typeof name === 'string' && name.length <= 100)))) return false;
     return typeof p.private === 'boolean' && Number.isFinite(p.remaining) && p.remaining >= 0 &&
         /^\d{4}-\d{2}-\d{2}$/.test(p.date) && p.habits.every(h =>
             h && typeof h.id === 'string' && /^[\da-f]{64}$/.test(h.id) &&
@@ -64,6 +71,17 @@ export function due(p, date) {
     }
     if (p.smart.protein === time && (!today || p.remaining > 0)) {
         add('protein', 'Protein check-in', today ? p.remaining + 'g to reach your goal.' : 'Log today’s protein.', 'protein');
+    }
+    for (const group of p.board || []) {
+        if (group.date !== key || group.time !== time) continue;
+        const [hour, minute] = group.deadline.split(':').map(Number);
+        const label = (hour % 12 || 12) + ':' + String(minute).padStart(2, '0') + (hour < 12 ? ' a.m.' : ' p.m.');
+        const rest = group.count - group.names.length;
+        const count = group.count + (group.count === 1 ? ' item is' : ' items are') + ' still open.';
+        const body = group.names.length ? 'Still open: ' + group.names.join(', ') +
+            (rest > 0 ? ' and ' + rest + ' more.' : '.') : count;
+        add('board-' + group.forDate + '-' + group.deadline, label + ' deadline', body,
+            'board:' + group.forDate + ':' + group.deadline);
     }
     return messages;
 }

@@ -6,7 +6,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#f3f6f4">
     <title>HabiTrack</title>
-    <link rel="stylesheet" href="style.css?v=42">
+    <link rel="stylesheet" href="style.css?v=43">
     <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -18,6 +18,7 @@
             <div class="splash-action">
                 <input type="text" id="splash-habit-name" aria-label="Habit name" placeholder="e.g., Drink Water">
                 <button id="splash-create-btn" class="btn-primary">Get Started</button>
+                <button id="splash-task" class="board-secondary" type="button">Start with a task</button>
             </div>
             <div class="splash-import">
                 <input type="file" id="splash-import-file" accept="application/json">
@@ -70,6 +71,14 @@
             <strong id="day-percent"></strong>
         </div>
         <div id="day-week" role="group" aria-label="Select day"></div>
+    </section>
+    <section id="deadline-board" tabindex="-1" class="card mobile-tab-section" data-tab-panel="today" aria-labelledby="deadline-board-title">
+        <div class="board-heading">
+            <h2 id="deadline-board-title" class="section-title">Deadline board</h2>
+            <button id="board-add-task" class="btn-primary" type="button">Add task</button>
+            <button id="board-add-habit" class="board-secondary" type="button">Add habit deadline</button>
+        </div>
+        <div id="board-columns"></div>
     </section>
     <section class="insights-container">
         <div class="header-actions-row">
@@ -195,6 +204,11 @@
                 </div>
             </section>
 
+            <section class="card mobile-tab-section" data-tab-panel="trends" aria-labelledby="deadline-trends-title">
+                <h2 id="deadline-trends-title" class="section-title">On-time completion</h2>
+                <p class="board-muted">Deadlines from the last 30 days</p>
+                <div id="deadline-trends"></div>
+            </section>
             <section class="card mobile-tab-section" data-tab-panel="trends" aria-labelledby="mood-trends-title">
                 <div class="mood-heading">
                     <h2 id="mood-trends-title" class="section-title">Mood trends</h2>
@@ -320,6 +334,16 @@
                         <button type="submit" class="btn-primary">Save goal</button>
                     </form>
                 </section>
+                <section class="protein-preferences" aria-labelledby="board-settings-title">
+                    <h3 id="board-settings-title">Deadline board</h3>
+                    <form id="board-settings" class="settings-effects">
+                        <label for="board-morning-end">Morning ends</label>
+                        <input id="board-morning-end" type="time" min="05:01" max="16:59" value="12:00" required class="search-bar">
+                        <label for="board-lead">Reminder lead (minutes)</label>
+                        <input id="board-lead" type="number" min="0" max="180" value="30" step="1" required class="search-bar">
+                        <button class="btn-primary">Save board settings</button>
+                    </form>
+                </section>
                 <section id="notifications" class="reminder-ui" aria-labelledby="notify-heading">
                     <h3 id="notify-heading">Notifications</h3>
                     <p id="notify-status" role="status">Off on this device</p>
@@ -434,10 +458,21 @@
         <button class="btn-primary">Save reminders</button>
     </form>
 </dialog>
-<script src="script.js?v=42"></script>
-<script src="reminders.js?v=41"></script>
+<dialog id="board-dialog" aria-labelledby="board-dialog-title">
+    <form id="board-form">
+        <div class="board-heading">
+            <h2 id="board-dialog-title" class="section-title"></h2>
+            <button id="board-close" type="button" class="board-secondary" aria-label="Close">×</button>
+        </div>
+        <div id="board-fields"></div>
+        <button id="board-dialog-save" class="btn-primary">Save</button>
+    </form>
+</dialog>
+<script src="script.js?v=43"></script>
+<script type="module" src="board.mjs?v=43"></script>
+<script src="reminders.js?v=43"></script>
 <script src="mood.js?v=36"></script>
-<script src="github-sync.js?v=22"></script>
+<script src="github-sync.js?v=43"></script>
 <script>
 if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {

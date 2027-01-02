@@ -1065,3 +1065,37 @@ button, input, textarea, select { font-family: inherit; }
     :root:not([data-effects=off]) #reminder-sheet[open] { animation: sheet-in .28s cubic-bezier(.2,.8,.25,1); }
 }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(48px); } }
+
+/* Today deadline board */
+.board-heading, .board-group-heading, .board-row { display: flex; align-items: center; gap: 8px; }
+.board-heading { flex-wrap: wrap; margin-bottom: 10px; }
+.board-heading h2, .board-group-heading h4 { margin: 0 auto 0 0; }
+.board-secondary, .board-row button, .board-group-heading button {
+    background: var(--subtle-bg); color: var(--text-main); border: 1px solid var(--border);
+    border-radius: 9px; padding: 7px 10px; cursor: pointer; min-height: 36px;
+}
+.board-muted { color: var(--text-muted); font-size: .8rem; }
+.board-section { margin-top: 12px; }
+.board-section > h3 { font-size: .95rem; margin-bottom: 5px; }
+.board-group { background: var(--subtle-bg); border: 1px solid var(--border); border-radius: 13px; margin: 6px 0; padding: 8px; }
+.board-group-heading h4 { font-size: .86rem; }
+.board-row { background: var(--card-bg); padding: 7px; border: 1px solid var(--border); border-radius: 9px; margin-top: 6px; }
+.board-row label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.board-row small { display: block; }
+.board-row input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
+.board-row .board-handle { touch-action: none; cursor: grab; padding-inline: 9px; color: var(--text-muted); }
+.board-dragging { opacity: .5; }
+.board-drop-target { outline: 2px solid var(--primary); outline-offset: -2px; }
+#board-dialog {
+    color: var(--text-main); background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px;
+    width: min(92vw, 460px); max-height: 85dvh; padding: 16px;
+}
+#board-dialog::backdrop { background: #0007; }
+#board-fields { display: grid; gap: 9px; margin-block: 10px; }
+#board-fields label { display: grid; gap: 4px; }
+#board-fields .board-choice { display: flex; align-items: center; gap: 7px; }
+#board-fields input, #board-fields select { min-width: 0; max-width: 100%; }
+#board-fields input[type=checkbox] { accent-color: var(--primary); }
+#board-weekdays { display: flex; flex-wrap: wrap; gap: 8px; border: 1px solid var(--border); border-radius: 8px; }
+#board-settings button { grid-column: 2; }
+#deadline-trends p { margin: 5px 0; }
