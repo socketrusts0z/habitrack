@@ -35,9 +35,9 @@ The Worker checks local wall-clock minutes, skips hidden and deleted habits afte
 
 The latest local state syncs on connection, progress changes, returning online with the app open, and reopening the app. Offline completions or time zone changes can leave the server with older information until the next sync. **Disconnect this device** while online to delete its registration and delivery records before clearing browser storage.
 
-## Deadline board
+## Task Board
 
-Use **Today → Add task** or **a habit’s ⋮ menu → Deadline** to put cards on the board. Each card can opt in to the grouped deadline reminder. The lead time is shared and can be changed in **Settings → Deadline board**. The Worker gets up to a week of upcoming groups from the device, including deadline and reminder times, pending counts, and up to three names if notification privacy is off. Reopen the app to refresh upcoming groups and sync changes made while offline.
+Use **Today → Add task** or **a habit’s ⋮ menu → Deadline** to put cards on the board. Each card can opt in to the grouped deadline reminder. The lead time is shared and can be changed in **Settings → Task Board**. The Worker gets up to a week of upcoming groups from the device, including deadline and reminder times, pending counts, and up to three names if notification privacy is off. Reopen the app to refresh upcoming groups and sync changes made while offline.
 
 Uploads to the Worker use HTTPS. The Worker needs to read scheduling details to deliver reminders and stores the snapshot in D1. With notification privacy on, deadline-group names stay on the device and push messages are generic. The Web Push payload sent by the Worker is encrypted for the subscribed device.
 

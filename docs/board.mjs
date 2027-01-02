@@ -19,7 +19,7 @@ function mutate(change) {
         return true;
     });
     mutations = operation.catch(() => {
-        showToast('Could not update the deadline board');
+        showToast('Could not update the Task Board');
         return false;
     });
     return mutations;
@@ -259,7 +259,7 @@ async function setTaskHidden(id, hidden) {
         const task = board.items.find(item => item.id === id && item.kind === 'task');
         if (task) task.hidden = hidden;
     });
-    if (saved) showToast(hidden ? 'Task hidden. Unhide it in Settings → Deadline board.' : 'Task unhidden');
+    if (saved) showToast(hidden ? 'Task hidden. Unhide it in Settings → Task Board.' : 'Task unhidden');
 }
 
 function renderHiddenTasks(board) {
